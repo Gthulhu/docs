@@ -4,6 +4,14 @@ Gthulhu 社群的技術文章、實驗紀錄與專案筆記。
 
 <div class="grid cards" markdown>
 
+-   :material-language-go:{ .lg .middle } **告別 main.bpf.c：使用 TinyGo 與 tinybpf 以 Go 撰寫 sched_ext Scheduler**
+
+    ---
+
+    記錄 Qumun 的 BPF Scheduler 從 C 遷移到 Go 的過程，以及唯讀字串、Enum、函式型別與資料 Layout 四個踩坑經驗。
+
+    [:octicons-arrow-right-24: 閱讀文章](go-ebpf-tinybpf.md)
+
 -   :material-gauge:{ .lg .middle } **Gthulhu Go User-Space Scheduler 最佳化實錄：真正的瓶頸不只在排程演算法**
 
     ---

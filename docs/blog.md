@@ -4,6 +4,14 @@ Technical articles, experiments, and project notes from the Gthulhu community.
 
 <div class="grid cards" markdown>
 
+-   :material-language-go:{ .lg .middle } **Goodbye main.bpf.c: Writing a sched_ext Scheduler in Go**
+
+    ---
+
+    How Qumun's BPF scheduler moved from C to Go with TinyGo and tinybpf, and four pitfalls along the way: read-only strings, enums, function types, and data layout.
+
+    [:octicons-arrow-right-24: Read article](go-ebpf-tinybpf.md)
+
 -   :material-gauge:{ .lg .middle } **Fine-Tuning Gthulhu's Go User-Space Scheduler**
 
     ---

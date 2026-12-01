@@ -22,6 +22,7 @@ nav:
     - Claim2Core: claim2core.md
   - Blog:
     - All Posts: blog.md
+    - "Goodbye main.bpf.c: Writing a sched_ext Scheduler in Go": go-ebpf-tinybpf.md
     - Fine-Tuning Gthulhu's Go User-Space Scheduler: userspace-scheduler-optimization.md
     - When Does CPU Scheduling Help AI Inference?: vllm-cpu-pressure.md
     - Hardening Gthulhu Network Security with Istio Ambient Mode: istio.md
@@ -98,6 +99,7 @@ plugins:
             Blog: 文章
             All Posts: 全部文章
             Fine-Tuning Gthulhu's Go User-Space Scheduler: Gthulhu Go User-Space Scheduler 最佳化實錄
+            "Goodbye main.bpf.c: Writing a sched_ext Scheduler in Go": 告別 main.bpf.c：以 Go 撰寫 sched_ext Scheduler
             Tutorials: 教學
             Demo: Demo 系統
             Mentioned: 相關報導
