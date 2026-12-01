@@ -46,7 +46,7 @@ flowchart LR
 - **Map**：`bpf.MapOf[K, V]` 這類全域變數會變成 `.maps` Section 中帶有 BTF 的 Map 定義。
 - **CO-RE**：存取 `bpfCore` 開頭的 Struct 欄位時，會改寫成 LLVM 的 `preserve.access.index`，讓 libbpf 在載入時依照目標 Kernel 的 Struct Layout 重新計算 Offset。
 
-tinybpf 源自 [kyleseneker/tinybpf](https://github.com/kyleseneker/tinybpf)。有趣的是，上游專案一度認為 `struct_ops` 與 Go 不相容，並把它從支援的 Program 型別中移除；然而 `sched_ext` Scheduler 正是一個 `struct_ops`。為了讓 Qumun 能夠完整遷移，筆者在 Gthulhu 的 fork 中陸續補上了 `struct_ops`、kfunc 的 BTF、Typed Map、`bpf.KsymExists` 與 Kernel 變數等功能。
+tinybpf 源自 [kyleseneker/tinybpf](https://github.com/kyleseneker/tinybpf)。有趣的是，上游專案曾一度認為 `struct_ops` 與 Go 不相容，並把它從支援的 Program 型別中移除；後來作者又重新實作了 `struct_ops`，並以 cilium/ebpf 的 `sched_ext` 範例作為第一個 `struct_ops` 範例，這也讓用 Go 撰寫 `sched_ext` Scheduler 成為可能。在這個基礎上，為了讓 Qumun 能夠完整遷移，筆者在 Gthulhu 的 fork 中陸續補上了以 Kernel BTF 宣告 kfunc、`bpf.KsymExists`、Sleepable `struct_ops`、Typed Map、`bpf.Callback` 與 Kernel 變數等功能。
 
 ## 牛刀小試
 

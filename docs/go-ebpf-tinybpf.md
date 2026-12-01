@@ -46,7 +46,7 @@ The key step is in the middle, where a series of passes rewrite the IR TinyGo pr
 - **Maps**: globals such as `bpf.MapOf[K, V]` become map definitions in `.maps`, with BTF.
 - **CO-RE**: accesses to fields of structs named `bpfCore...` become LLVM's `preserve.access.index`, so libbpf can recompute offsets for the target kernel's struct layouts at load time.
 
-tinybpf started as [kyleseneker/tinybpf](https://github.com/kyleseneker/tinybpf). Interestingly, the upstream project once considered `struct_ops` incompatible with Go and removed it from the supported program types, yet a `sched_ext` scheduler is exactly a `struct_ops`. To port Qumun completely, the author added `struct_ops`, kfunc BTF, typed maps, `bpf.KsymExists`, and kernel variables in Gthulhu's fork.
+tinybpf started as [kyleseneker/tinybpf](https://github.com/kyleseneker/tinybpf). Interestingly, the upstream project once considered `struct_ops` incompatible with Go and removed it from the supported program types; its author later implemented `struct_ops` again, with a port of cilium/ebpf's `sched_ext` as the first `struct_ops` example, which made a `sched_ext` scheduler in Go possible. On top of that, to port Qumun completely, the author added kfuncs declared from kernel BTF, `bpf.KsymExists`, sleepable `struct_ops`, typed maps, `bpf.Callback`, and kernel variables in Gthulhu's fork.
 
 ## A first taste
 
