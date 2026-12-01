@@ -19,11 +19,20 @@ This guide helps you install and configure Gthulhu and Qumun.
 
 | Package | Version Requirement | Purpose |
 |--------|---------------------|---------|
-| Go | 1.22+ | User-space scheduler development |
-| LLVM/Clang | 17+ | BPF program compilation |
+| Go | 1.26+ | User-space scheduler, and Qumun's BPF scheduler, which is written in Go |
+| TinyGo | 0.44 | Compiles Qumun's BPF scheduler (through [tinybpf](https://github.com/Gthulhu/tinybpf)) |
+| LLVM | 22+ (`llvm-link`, `opt`, `llc`) | tinybpf's BPF code generation |
+| Clang | 17+ | The monitoring BPF program, Qumun's C wrapper, and libbpf |
 | libbpf | Latest | BPF library |
 | make | - | Build tool |
 | git | - | Version control |
+
+!!! info "Qumun's BPF scheduler is written in Go"
+    Qumun's BPF scheduler (`qumun/ebpf/main.go`) is written in Go and compiled to BPF by
+    [tinybpf](https://github.com/Gthulhu/tinybpf), which uses TinyGo and LLVM 22+. It replaces the C version
+    (`main.bpf.c`). Besides the packages for your distribution below, install
+    [TinyGo and LLVM 22](#install-tinygo-and-llvm-22). tinybpf itself needs no installation: it is a Go tool that
+    `make` runs with `go tool`.
 
 ## Distribution-Specific Installation
 
@@ -211,11 +220,12 @@ sudo cp libz.a /usr/lib/
 
 ## Install Go
 
-Before building Gthulhu, install Golang (required version: 1.22+):
+Before building Gthulhu, install Golang (required version: 1.26+):
 
 ```bash
-wget https://go.dev/dl/go1.24.2.linux-amd64.tar.gz
-sudo tar -C /usr/local -xzf go1.24.2.linux-amd64.tar.gz
+wget https://go.dev/dl/go1.26.0.linux-amd64.tar.gz
+sudo rm -rf /usr/local/go
+sudo tar -C /usr/local -xzf go1.26.0.linux-amd64.tar.gz
 ```
 
 Add the following to `~/.profile`:
@@ -227,6 +237,45 @@ export PATH=$GOROOT/bin:$GOPATH/bin:$PATH
 ```
 
 After adding, run `source ~/.profile` to apply the changes.
+
+## Install TinyGo and LLVM 22
+
+Qumun's BPF scheduler is built by tinybpf, which needs TinyGo 0.44 and the `llvm-link`, `opt`, and `llc` of LLVM 22
+or newer. Clang 17+ from the steps above is still needed for the rest of the build.
+
+**TinyGo 0.44:**
+
+```bash
+# Ubuntu/Debian
+wget https://github.com/tinygo-org/tinygo/releases/download/v0.44.0/tinygo_0.44.0_amd64.deb
+sudo dpkg -i tinygo_0.44.0_amd64.deb
+
+# Other distributions
+wget https://github.com/tinygo-org/tinygo/releases/download/v0.44.0/tinygo0.44.0.linux-amd64.tar.gz
+sudo tar -C /usr/local -xzf tinygo0.44.0.linux-amd64.tar.gz
+export PATH=/usr/local/tinygo/bin:$PATH   # also add this to ~/.profile
+```
+
+**LLVM 22 (Ubuntu/Debian):** install it from [apt.llvm.org](https://apt.llvm.org), alongside the distribution's LLVM:
+
+```bash
+sudo apt-get install --yes lsb-release wget software-properties-common gnupg
+wget https://apt.llvm.org/llvm.sh
+sudo bash llvm.sh 22
+```
+
+If apt.llvm.org has no packages for your Ubuntu release, use the packages of the LTS release:
+`sudo bash llvm.sh 22 -n noble`. LLVM 22 is installed in `/usr/lib/llvm-22/bin`, where Gthulhu's Makefile finds it.
+
+**LLVM 22 on other distributions:** if the distribution's LLVM is 22 or newer, pass the directory of its `llvm-link`,
+`opt`, and `llc` to `make` as `LLVM_DIR`, for example `make LLVM_DIR=/usr/bin`.
+
+Check the installation:
+
+```bash
+tinygo version
+/usr/lib/llvm-22/bin/llc --version | head -2
+```
 
 ## Install Rust
 
@@ -264,11 +313,19 @@ cd libbpfgo
 make
 cd ..
 
-# Build Gthulhu
-make 
+# Build Gthulhu, including Qumun's BPF scheduler (qumun/ebpf/main.bpf.o), which tinybpf builds from Go
+make
 ```
 
 </div>
+
+`make bpf` builds only Qumun's BPF object. The Makefile takes these variables:
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `LLVM_DIR` | `/usr/lib/llvm-22/bin` (or `llvm-23`) | Directory of LLVM 22+'s `llvm-link`, `opt`, and `llc` |
+| `TINYGO` | `tinygo` | The TinyGo command |
+| `KERNEL_BTF` | Qumun's bundled `sched_ext.btf` | Kernel BTF to take sched_ext kfunc prototypes from, such as a copy of a sched_ext kernel's `/sys/kernel/btf/vmlinux` |
 
 After compilation, Gthulhu should run successfully on your system:
 
@@ -285,6 +342,18 @@ If you see this when running meson setup build --prefix ~, try:
 sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-17 100
 sudo update-alternatives --install /usr/bin/llvm-strip llvm-strip /usr/bin/llvm-strip-17 100
 ```
+
+### Issue 2: `go: go.mod requires go >= 1.26.0`
+
+Qumun's BPF scheduler module needs Go 1.26 or newer. Install Go as in [Install Go](#install-go) and check that
+`go version` reports 1.26 or newer.
+
+### Issue 3: The `go tool tinybpf build` step fails to find TinyGo or LLVM
+
+`make` builds Qumun's BPF object with `go tool tinybpf build`, which runs `tinygo` and LLVM's `llvm-link`, `opt`, and
+`llc`. Check that `tinygo version` reports 0.44 and that LLVM 22+ is installed (see
+[Install TinyGo and LLVM 22](#install-tinygo-and-llvm-22)). If LLVM 22 is not in `/usr/lib/llvm-22/bin`, set
+`LLVM_DIR` to the directory of its tools, such as `make LLVM_DIR=/usr/bin`.
 
 ## Next Steps
 

@@ -58,6 +58,19 @@ export CC=clang-17
 export CXX=clang++-17
 ```
 
+### Q: Why are TinyGo and LLVM 22 required?
+
+A: Qumun's BPF scheduler (`qumun/ebpf/main.go`) is written in Go. [tinybpf](https://github.com/Gthulhu/tinybpf)
+compiles it to a BPF object, `qumun/ebpf/main.bpf.o`: TinyGo compiles the Go code to LLVM IR, and LLVM 22+'s
+`llvm-link`, `opt`, and `llc` turn it into BPF. Clang is still used for the monitoring BPF program, Qumun's C
+wrapper, and libbpf. See [Install TinyGo and LLVM 22](installation.md#install-tinygo-and-llvm-22).
+
+If LLVM 22 is not in `/usr/lib/llvm-22/bin`, tell `make` where its tools are:
+
+```bash
+make LLVM_DIR=/usr/bin
+```
+
 ## Runtime Related Questions
 
 ### Q: Getting "Operation not permitted" error when running
@@ -183,10 +196,10 @@ export GTHULHU_LOG_LEVEL=DEBUG
 sudo -E ./main
 ```
 
-2. **Compile-time parameters** (modify `main.bpf.c`):
-```c
+2. **Compile-time parameters** (modify Qumun's BPF scheduler, `qumun/ebpf/main.go`):
+```go
 // Adjust base time slice
-#define BASE_SLICE_NS    3000000ULL  // 3ms instead of 5ms
+const baseSliceNs = 3_000_000 // 3ms instead of 5ms
 ```
 
 3. **Runtime API** (planned):
@@ -248,7 +261,7 @@ dmesg | grep -i bpf
 3. **Verify BPF program**:
 ```bash
 # Use bpftool to verify
-sudo bpftool prog load main.bpf.o /sys/fs/bpf/test_prog
+sudo bpftool prog load qumun/ebpf/main.bpf.o /sys/fs/bpf/test_prog
 ```
 
 ### Q: How to report issues?
@@ -268,8 +281,10 @@ grep CONFIG_SCHED_CLASS_EXT /boot/config-$(uname -r)
 # Go version
 go version
 
-# Clang version
+# Clang, TinyGo, and LLVM versions
 clang --version
+tinygo version
+/usr/lib/llvm-22/bin/llc --version
 ```
 
 2. **Collect error logs**:
@@ -299,7 +314,7 @@ A: Welcome to participate in development! Please refer to:
 ```
 Gthulhu/
 ├── main.go              # Main program
-├── main.bpf.c          # BPF program
+├── qumun/ebpf/main.go   # BPF scheduler, written in Go and built with tinybpf
 ├── internal/sched/     # Scheduling logic
 └── api/               # API services
 ```
@@ -317,12 +332,12 @@ make test
 
 A: You can customize through the following methods:
 
-1. **Modify BPF program** (`main.bpf.c`):
-```c
+1. **Modify BPF program** (`qumun/ebpf/main.go`, compiled to BPF by tinybpf):
+```go
 // Add custom CPU selection logic
-s32 custom_select_cpu(struct task_struct *p, s32 prev_cpu, u64 wake_flags) {
+func customSelectCPU(p *bpfCoreTaskStruct, prevCPU int32, wakeFlags uint64) int32 {
     // Your logic
-    return selected_cpu;
+    return selectedCPU
 }
 ```
 

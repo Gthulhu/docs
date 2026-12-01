@@ -40,7 +40,9 @@ Ensure your development environment has the following tools:
 
 | Tool | Version | Installation |
 |------|---------|--------------|
-| Go | 1.22+ | [Download](https://golang.org/dl/) |
+| Go | 1.26+ | [Download](https://golang.org/dl/) |
+| TinyGo | 0.44 | [Install](installation.md#install-tinygo-and-llvm-22) |
+| LLVM | 22+ | [Install](installation.md#install-tinygo-and-llvm-22) (`llvm-link`, `opt`, `llc` for tinybpf) |
 | Clang | 17+ | `apt install clang-17` |
 | Git | Latest | `apt install git` |
 | Make | Latest | `apt install make` |
