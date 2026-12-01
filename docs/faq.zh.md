@@ -58,6 +58,19 @@ export CC=clang-17
 export CXX=clang++-17
 ```
 
+### Q: 為什麼需要 TinyGo 與 LLVM 22？
+
+A: Qumun 的 BPF 調度器（`qumun/ebpf/main.go`）以 Go 撰寫，由 [tinybpf](https://github.com/Gthulhu/tinybpf)
+編譯成 BPF 物件檔 `qumun/ebpf/main.bpf.o`：TinyGo 先將 Go 程式碼編譯成 LLVM IR，再由 LLVM 22+ 的 `llvm-link`、
+`opt`、`llc` 轉成 BPF。監控用 BPF 程式、Qumun 的 C wrapper 與 libbpf 仍使用 Clang 編譯。安裝方式請見
+[安裝 TinyGo 與 LLVM 22](installation.md#tinygo-llvm-22)。
+
+如果 LLVM 22 不在 `/usr/lib/llvm-22/bin`，請告訴 `make` 其工具所在目錄：
+
+```bash
+make LLVM_DIR=/usr/bin
+```
+
 ## 執行相關問題
 
 ### Q: 執行時提示 "Operation not permitted" 錯誤
@@ -183,10 +196,10 @@ export GTHULHU_LOG_LEVEL=DEBUG
 sudo -E ./main
 ```
 
-2. **編譯時參數** (修改 `main.bpf.c`)：
-```c
+2. **編譯時參數** (修改 Qumun 的 BPF 調度器 `qumun/ebpf/main.go`)：
+```go
 // 調整基礎時間片
-#define BASE_SLICE_NS    3000000ULL  // 3ms 而不是 5ms
+const baseSliceNs = 3_000_000 // 3ms 而不是 5ms
 ```
 
 3. **執行時 API** (計劃中)：
@@ -248,7 +261,7 @@ dmesg | grep -i bpf
 3. **驗證 BPF 程式**：
 ```bash
 # 使用 bpftool 驗證
-sudo bpftool prog load main.bpf.o /sys/fs/bpf/test_prog
+sudo bpftool prog load qumun/ebpf/main.bpf.o /sys/fs/bpf/test_prog
 ```
 
 ### Q: 如何回報問題？
@@ -268,8 +281,10 @@ grep CONFIG_SCHED_CLASS_EXT /boot/config-$(uname -r)
 # Go 版本
 go version
 
-# Clang 版本
+# Clang、TinyGo 與 LLVM 版本
 clang --version
+tinygo version
+/usr/lib/llvm-22/bin/llc --version
 ```
 
 2. **收集錯誤日誌**：
@@ -299,7 +314,7 @@ A: 歡迎參與開發！請參考：
 ```
 Gthulhu/
 ├── main.go              # 主程式
-├── main.bpf.c          # BPF 程式
+├── qumun/ebpf/main.go   # BPF 調度器，以 Go 撰寫並由 tinybpf 編譯
 ├── internal/sched/     # 調度邏輯
 └── api/               # API 服務
 ```
@@ -317,12 +332,12 @@ make test
 
 A: 您可以通過以下方式客製化：
 
-1. **修改 BPF 程式** (`main.bpf.c`)：
-```c
+1. **修改 BPF 程式** (`qumun/ebpf/main.go`，由 tinybpf 編譯成 BPF)：
+```go
 // 新增自訂的 CPU 選擇邏輯
-s32 custom_select_cpu(struct task_struct *p, s32 prev_cpu, u64 wake_flags) {
+func customSelectCPU(p *bpfCoreTaskStruct, prevCPU int32, wakeFlags uint64) int32 {
     // 您的邏輯
-    return selected_cpu;
+    return selectedCPU
 }
 ```
 

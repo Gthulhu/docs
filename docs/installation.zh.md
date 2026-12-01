@@ -19,11 +19,18 @@
 
 | 套件 | 版本需求 | 用途 |
 |------|----------|------|
-| Go | 1.22+ | 使用者空間調度器開發 |
-| LLVM/Clang | 17+ | BPF 程式編譯 |
+| Go | 1.26+ | 使用者空間調度器，以及以 Go 撰寫的 Qumun BPF 調度器 |
+| TinyGo | 0.44 | 編譯 Qumun 的 BPF 調度器（透過 [tinybpf](https://github.com/Gthulhu/tinybpf)） |
+| LLVM | 22+（`llvm-link`、`opt`、`llc`） | tinybpf 產生 BPF 程式碼 |
+| Clang | 17+ | 監控用 BPF 程式、Qumun 的 C wrapper 與 libbpf |
 | libbpf | 最新版本 | BPF 程式庫 |
 | make | - | 建置工具 |
 | git | - | 版本控制 |
+
+!!! info "Qumun 的 BPF 調度器以 Go 撰寫"
+    Qumun 的 BPF 調度器（`qumun/ebpf/main.go`）以 Go 撰寫，並由 [tinybpf](https://github.com/Gthulhu/tinybpf)
+    透過 TinyGo 與 LLVM 22+ 編譯成 BPF，取代原本的 C 版本（`main.bpf.c`）。除了下方各發行版的套件之外，也請安裝
+    [TinyGo 與 LLVM 22](#tinygo-llvm-22)。tinybpf 本身不需要安裝：它是 `make` 透過 `go tool` 執行的 Go 工具。
 
 ## 針對不同發行版的安裝方式
 
@@ -210,11 +217,12 @@ sudo cp libz.a /usr/lib/
 
 ## 安裝 Go
 
-在編譯 Gthulhu 之前，請先安裝 Golang（需求版本：1.22+）：
+在編譯 Gthulhu 之前，請先安裝 Golang（需求版本：1.26+）：
 
 ```bash
-wget https://go.dev/dl/go1.24.2.linux-amd64.tar.gz
-sudo tar -C /usr/local -xzf go1.24.2.linux-amd64.tar.gz
+wget https://go.dev/dl/go1.26.0.linux-amd64.tar.gz
+sudo rm -rf /usr/local/go
+sudo tar -C /usr/local -xzf go1.26.0.linux-amd64.tar.gz
 ```
 ​
 新增以下內容至 `~/.profile`：
@@ -226,6 +234,45 @@ export PATH=$GOROOT/bin:$GOPATH/bin:$PATH
 ```
 ​
 新增後，記得使用 `source ~/.profile` 讓變更的內容生效。
+
+## 安裝 TinyGo 與 LLVM 22
+
+Qumun 的 BPF 調度器由 tinybpf 編譯，需要 TinyGo 0.44，以及 LLVM 22 以上版本的 `llvm-link`、`opt` 與 `llc`。
+其餘部分的編譯仍需要前面步驟安裝的 Clang 17+。
+
+**TinyGo 0.44：**
+
+```bash
+# Ubuntu/Debian
+wget https://github.com/tinygo-org/tinygo/releases/download/v0.44.0/tinygo_0.44.0_amd64.deb
+sudo dpkg -i tinygo_0.44.0_amd64.deb
+
+# 其他發行版
+wget https://github.com/tinygo-org/tinygo/releases/download/v0.44.0/tinygo0.44.0.linux-amd64.tar.gz
+sudo tar -C /usr/local -xzf tinygo0.44.0.linux-amd64.tar.gz
+export PATH=/usr/local/tinygo/bin:$PATH   # 也請加入 ~/.profile
+```
+
+**LLVM 22（Ubuntu/Debian）：** 從 [apt.llvm.org](https://apt.llvm.org) 安裝，可與發行版內建的 LLVM 並存：
+
+```bash
+sudo apt-get install --yes lsb-release wget software-properties-common gnupg
+wget https://apt.llvm.org/llvm.sh
+sudo bash llvm.sh 22
+```
+
+如果 apt.llvm.org 沒有你的 Ubuntu 版本的套件，請改用 LTS 版本的套件：`sudo bash llvm.sh 22 -n noble`。
+LLVM 22 會安裝在 `/usr/lib/llvm-22/bin`，Gthulhu 的 Makefile 會自動找到它。
+
+**其他發行版的 LLVM 22：** 如果發行版的 LLVM 為 22 以上版本，請以 `LLVM_DIR` 告訴 `make` 其 `llvm-link`、`opt`
+與 `llc` 所在的目錄，例如 `make LLVM_DIR=/usr/bin`。
+
+確認安裝：
+
+```bash
+tinygo version
+/usr/lib/llvm-22/bin/llc --version | head -2
+```
 
 ## 安裝 Rust
 
@@ -253,10 +300,19 @@ cd ..
 cd libbpfgo
 make
 cd ..
+# 編譯 Gthulhu，包含由 tinybpf 從 Go 編譯的 Qumun BPF 調度器（qumun/ebpf/main.bpf.o）
 make
 ```
 
 </div>
+
+`make bpf` 只編譯 Qumun 的 BPF 物件檔。Makefile 接受以下變數：
+
+| 變數 | 預設值 | 用途 |
+|------|--------|------|
+| `LLVM_DIR` | `/usr/lib/llvm-22/bin`（或 `llvm-23`） | LLVM 22+ 的 `llvm-link`、`opt`、`llc` 所在目錄 |
+| `TINYGO` | `tinygo` | TinyGo 指令 |
+| `KERNEL_BTF` | Qumun 內附的 `sched_ext.btf` | 取得 sched_ext kfunc 原型的 kernel BTF，例如 sched_ext kernel 的 `/sys/kernel/btf/vmlinux` 複本 |
 ​
 編譯完成後，Gthulhu 理應能順利執行在你的系統上：
 ​
@@ -273,6 +329,16 @@ make
 sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-17 100
 sudo update-alternatives --install /usr/bin/llvm-strip llvm-strip /usr/bin/llvm-strip-17 100
 ```
+
+### 問題二：`go: go.mod requires go >= 1.26.0`
+
+Qumun 的 BPF 調度器模組需要 Go 1.26 以上版本。請依照[安裝 Go](#go) 安裝，並確認 `go version` 顯示 1.26 以上。
+
+### 問題三：`go tool tinybpf build` 步驟找不到 TinyGo 或 LLVM
+
+`make` 以 `go tool tinybpf build` 編譯 Qumun 的 BPF 物件檔，過程中會執行 `tinygo` 以及 LLVM 的 `llvm-link`、`opt`、
+`llc`。請確認 `tinygo version` 顯示 0.44，且已安裝 LLVM 22+（見[安裝 TinyGo 與 LLVM 22](#tinygo-llvm-22)）。
+如果 LLVM 22 不在 `/usr/lib/llvm-22/bin`，請將 `LLVM_DIR` 設為其工具所在目錄，例如 `make LLVM_DIR=/usr/bin`。
 
 ## 下一步
 

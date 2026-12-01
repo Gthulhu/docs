@@ -40,7 +40,9 @@ graph LR
 
 | 工具 | 版本需求 | 安裝方式 |
 |------|----------|----------|
-| Go | 1.22+ | [下載安裝](https://golang.org/dl/) |
+| Go | 1.26+ | [下載安裝](https://golang.org/dl/) |
+| TinyGo | 0.44 | [安裝方式](installation.md#tinygo-llvm-22) |
+| LLVM | 22+ | [安裝方式](installation.md#tinygo-llvm-22)（tinybpf 使用的 `llvm-link`、`opt`、`llc`） |
 | Clang | 17+ | `apt install clang-17` |
 | Git | 最新 | `apt install git` |
 | Make | 最新 | `apt install make` |
