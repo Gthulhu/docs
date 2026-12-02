@@ -4,6 +4,14 @@ Technical articles, experiments, and project notes from the Gthulhu community.
 
 <div class="grid cards" markdown>
 
+-   :material-language-go:{ .lg .middle } **Rewriting a Whole Linux Scheduler in Go: User Space and eBPF with Gthulhu and Qumun**
+
+    ---
+
+    Both halves of Gthulhu's sched_ext scheduler are now Go: the user-space scheduling loop and its Kubernetes layer, and the BPF half compiled with TinyGo and tinybpf.
+
+    [:octicons-arrow-right-24: Read article](go-linux-scheduler.md)
+
 -   :material-language-go:{ .lg .middle } **Goodbye main.bpf.c: Writing a sched_ext Scheduler in Go**
 
     ---
