@@ -4,6 +4,14 @@ Gthulhu 社群的技術文章、實驗紀錄與專案筆記。
 
 <div class="grid cards" markdown>
 
+-   :material-language-go:{ .lg .middle } **用 Go 重寫整個 Linux Scheduler：Gthulhu 與 Qumun 的 User Space 與 eBPF**
+
+    ---
+
+    Gthulhu 的 sched_ext 排程器兩半都是 Go 了：User Space 的排程迴圈與 Kubernetes 整合，以及由 TinyGo 與 tinybpf 編譯的 BPF。
+
+    [:octicons-arrow-right-24: 閱讀文章](go-linux-scheduler.md)
+
 -   :material-language-go:{ .lg .middle } **告別 main.bpf.c：使用 TinyGo 與 tinybpf 以 Go 撰寫 sched_ext Scheduler**
 
     ---
