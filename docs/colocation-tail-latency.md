@@ -106,7 +106,7 @@ Policy on compared with EEVDF with weights, as ratios of medians within each ses
 | This session, only a longer policy slice (20 ms) | 1.18 | 1.17 | 1.74 | 0.86 |
 | **This session, with the fix** | **1.14** | **0.94** | **0.90** | **0.82** |
 
-The 0.94 is not a win: the ranges overlap, and Gthulhu's p99 was higher than EEVDF's in 3 of 5 repetitions.
+The 0.94 is not a win: the ranges overlap, and Gthulhu's p99 was higher than EEVDF's in 3 of 5 repetitions. A later session with the same setup gave 0.99.
 
 ### The same comparison with less emulator noise
 
@@ -148,6 +148,23 @@ A test shows both without any latency measurement. On two kernels, the old build
 
 We also ruled out some suspects. The log shows priorities set once and not lost. cgroup weights are ignored with and without the policy, so they do not explain the difference between the two. The non-preemptive boost (priority 10) had a p99 of 11.6 to 12.7 ms, about the same as no policy.
 
+**Not the cause: the inverted controller.** Gthulhu's optional runtime controller changes priorities in the wrong direction: it assumes that a higher number is stronger, while the scheduler treats lower as stronger ([#206](https://github.com/Gthulhu/Gthulhu/issues/206)). Our runs do not use the controller; every boosted thread had a fixed level of 1, which is the strong end. We still tested it, with fixed levels on the old build and 5 repetitions of the same workload.
+
+*QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, 4 vCPUs, guest kernel 7.0.0-56-generic, 40 of 40 runs valid):*
+
+| | p50 ms | p99 ms |
+|---|---:|---:|
+| EEVDF with Kubernetes weights | 3.52 [3.18, 3.93] | 10.1 [9.14, 11.0] |
+| Policy off | 5.25 [4.84, 5.84] | 13.7 [12.1, 17.3] |
+| Level 1, before the fix (our policy) | 4.26 [3.70, 4.71] | 40.0 [25.3, 503] |
+| Level 9, before the fix | 3.63 [2.98, 7.12] | 20.6 [15.7, 55.2] |
+| Level 10, before the fix | 5.22 [4.66, 5.89] | 12.3 [11.0, 15.7] |
+| Level 12, before the fix | 5.16 [4.60, 5.55] | 13.0 [11.1, 14.8] |
+| Level 20, before the fix | 5.03 [4.74, 5.27] | 12.8 [11.1, 13.2] |
+| Level 1, with the fix | 3.95 [3.23, 4.20] | 10.0 [8.49, 10.7] |
+
+Levels 10 to 20 avoid the long tail only because they do almost nothing here: they match "policy off". Levels 1 and 9 help the median and then run into the two defects. With those fixed, the same level 1 matches EEVDF at p99.
+
 ### What it would take to beat EEVDF
 
 Fixing defects is not enough. From the code and the measurements:
@@ -159,7 +176,7 @@ Fixing defects is not enough. From the code and the measurements:
 
 How far to trust this: emulation changes the relative cost of scheduler code, interrupts and application work, so even the ratios may differ on real hardware. The default bare-metal load has requests of 0.2 ms, far below the slice, so the first defect should rarely show there, and the second may. The fix has not been timed in user mode, where the slice problem remains. It also has a price: a boosted thread that never sleeps now leaves a task pinned to the same CPU about 2% of it instead of 32%.
 
-The raw data ([first session](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227), [with the fix](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-fix), [3 vCPUs](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-fix-3cpu)), the [traces and sweeps behind the diagnosis](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-diagnosis) and the [commands](https://github.com/Gthulhu/Gthulhu/blob/main/docs/blog/measurement-runbook.md#8-functional-verification-via-virtme-ng) are in the main repository.
+The raw data ([first session](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227), [with the fix](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-fix), [3 vCPUs](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-fix-3cpu), [priority levels](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-levels)), the [traces and sweeps behind the diagnosis](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-diagnosis) and the [commands](https://github.com/Gthulhu/Gthulhu/blob/main/docs/blog/measurement-runbook.md#8-functional-verification-via-virtme-ng) are in the main repository.
 
 ## What to know before trying this
 
