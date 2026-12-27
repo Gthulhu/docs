@@ -64,14 +64,14 @@ The Gthulhu process itself used {{coloc.gthulhu-kernel-boost.gthulhu_cpu_pct}}% 
 !!! danger "Emulated numbers"
     **QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements**
 
-While the bare-metal runs are pending, we ran the same kit in an emulated machine. **In the first session, the policy made tail latency 1.8 times worse than EEVDF.** We traced the slow requests, found two defects in Gthulhu's kernel mode, and fixed them. **With the fix, Gthulhu comes close to EEVDF but does not beat it:** similar tail latency, a slower median and about a fifth less batch work.
+While the bare-metal runs are pending, we ran the same kit in an emulated machine. **In the first session, the policy made tail latency 1.8 times worse than EEVDF.** We traced the slow requests, found two defects in Gthulhu's kernel mode, and fixed them. **With the fix, Gthulhu comes close to EEVDF but does not beat it:** similar tail latency, a slower median and about a fifth less batch work. [Two further changes](#after-the-port-parity-not-a-win) recovered most of that batch work. The result is parity, not a win.
 
 | Emulation setup | |
 |---|---|
 | Emulator | QEMU 8.2.2, TCG (no KVM), started with virtme-ng 1.42 |
 | Guest | 4 vCPUs on a 4-CPU host, 3 GB, Ubuntu kernel 7.0.0-56-generic |
 | Gthulhu | commit `2dfd190`, kernel mode; policy: priority 1, 5 ms slice for the service threads |
-| Fix | qumun [`0b0562b`](https://github.com/Gthulhu/qumun/commit/0b0562be01e49032146fff62901af7c1f117e50c), not merged or released yet |
+| Fix | qumun [`0b0562b`](https://github.com/Gthulhu/qumun/commit/0b0562be01e49032146fff62901af7c1f117e50c); ported to current qumun in [Gthulhu/qumun#33](https://github.com/Gthulhu/qumun/pull/33), not merged or released yet |
 | Service | 2 threads, a request every 10 ms that costs 2 ms of CPU |
 | Batch | 8 busy processes |
 | Runs | 5 repetitions of 60 s in shuffled order; 40 of 40 valid, no ejections |
@@ -125,6 +125,30 @@ With 4 vCPUs on 4 host CPUs, the emulator itself was short of CPU time (see belo
 
 **Gthulhu with the fix still loses to EEVDF here.** Its p50 was higher in all 5 repetitions, its p99 equal or higher in all 5, and it got less batch work done in all 5. The fix mattered most for p99.9.
 
+### After the port: parity, not a win
+
+We ported the fix to the current qumun and tried five more changes, each measured with the same workload. Two survived, and both are in [Gthulhu/qumun#33](https://github.com/Gthulhu/qumun/pull/33):
+
+- **No idle polling.** In kernel mode, the Gthulhu process no longer wakes up 100 times a second for a queue that is never used. Its CPU use fell from 10-15% of one CPU to about 3%.
+- **Full slices for batch work.** While a policy is active, CPU-bound tasks are switched less often. Boosted threads preempt them anyway.
+
+We ran three sessions in each of two guests, 15 repetitions of 60 s per build and guest. The table has the ratio of medians to EEVDF with Kubernetes weights, and in how many repetitions Gthulhu was better. For latency, below 1 is better; for throughput, above 1 is better.
+
+*QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, guest kernel 7.0.0-56-generic, all runs valid):*
+
+| EEVDF → Gthulhu, policy on | p50 | p99 | p99.9 | Batch throughput |
+|---|---:|---:|---:|---:|
+| 3 vCPUs, before the fix | 1.05 (1/15) | 1.02 (4/15) | 2.08 (4/15) | 0.92 (0/15) |
+| 3 vCPUs, ported fix | 1.04 (3/15) | 0.98 (7/15) | 0.93 (8/15) | 0.92 (3/15) |
+| **3 vCPUs, fix and both changes** | **1.05** (1/15) | **0.97** (6/15) | **0.95** (10/15) | **1.00** (8/15) |
+| 4 vCPUs, before the fix | 1.12 (1/15) | 2.02 (1/15) | 2.86 (0/15) | 0.88 (0/15) |
+| 4 vCPUs, ported fix | 1.07 (5/15) | 1.03 (8/15) | 0.90 (12/15) | 0.86 (3/15) |
+| **4 vCPUs, fix and both changes** | **1.05** (5/15) | **0.98** (9/15) | **0.83** (13/15) | **0.97** (9/15) |
+
+**The 0.83 is not a win either.** Before measuring, we decided that a win needs a median p99.9 at least 10% lower and at least 4 of 5 repetitions better, in both guests. No session met that. With 4 vCPUs the ratio was 0.51, then 0.81, then 1.03. Gthulhu also stays about 5% behind at the median. Batch throughput could not become a win here: EEVDF lost only about 2% of the machine to idle time and overhead.
+
+The longer batch slices have a price. While a policy is active, an interactive thread *without* a boost had a 15% higher p99 in the same emulated setup.
+
 ### Why the policy hurt
 
 We traced `sched_switch` and `sched_waking` and split each slow request into waiting to start, being interrupted, and running.
@@ -169,14 +193,14 @@ Levels 10 to 20 avoid the long tail only because they do almost nothing here: th
 
 Fixing defects is not enough. From the code and the measurements:
 
-- **Lower overhead.** Gthulhu's BPF programs used about 4.6% of the emulated machine and its Go process about 5%. That is just under half of the lost batch throughput; we have not explained the rest. Looking up priorities in per-task storage instead of hash maps, and an idle Go process in kernel mode, are the obvious first steps. On real hardware the shares will differ.
+- **Lower overhead.** With the first fix, Gthulhu's BPF programs used about 4.6% of the emulated machine and its Go process about 5%. The Go process is now mostly idle. Boosted threads still take 1.5 to 1.9 times as long as under EEVDF to start running, at the median. Looking up priorities in per-task storage instead of hash maps is an untested next step. On real hardware the shares will differ.
 - **Preemption without a policy.** Unboosted tasks wait in one shared queue and never preempt. EEVDF can preempt when a more urgent task wakes. That is why p99 with the policy off was 2.1 times that of EEVDF.
 - **Support for `cpu.weight`.** EEVDF knows from the Pod's CPU request that the service matters more. Gthulhu needs a policy to learn the same.
 - **Workloads that EEVDF handles badly.** A custom scheduler needs a case where weights are not enough, such as more boosted threads than CPUs, or knowledge that the kernel lacks. We have not shown one yet.
 
 How far to trust this: emulation changes the relative cost of scheduler code, interrupts and application work, so even the ratios may differ on real hardware. The default bare-metal load has requests of 0.2 ms, far below the slice, so the first defect should rarely show there, and the second may. The fix has not been timed in user mode, where the slice problem remains. It also has a price: a boosted thread that never sleeps now leaves a task pinned to the same CPU about 2% of it instead of 32%.
 
-The raw data ([first session](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227), [with the fix](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-fix), [3 vCPUs](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-fix-3cpu), [priority levels](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-levels)), the [traces and sweeps behind the diagnosis](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-diagnosis) and the [commands](https://github.com/Gthulhu/Gthulhu/blob/main/docs/blog/measurement-runbook.md#8-functional-verification-via-virtme-ng) are in the main repository.
+The raw data ([first session](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227), [with the fix](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-fix), [3 vCPUs](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-fix-3cpu), [priority levels](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-levels), [after the port](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-improvements)), the [traces and sweeps behind the diagnosis](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-diagnosis) and the [commands](https://github.com/Gthulhu/Gthulhu/blob/main/docs/blog/measurement-runbook.md#8-functional-verification-via-virtme-ng) are in the main repository.
 
 ## What to know before trying this
 
