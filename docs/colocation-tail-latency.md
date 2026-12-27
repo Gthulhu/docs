@@ -21,7 +21,7 @@ Linux already has answers. EEVDF, the default scheduler, honours `cpu.weight`, w
 
 Gthulhu's answer is different: name the threads that matter, and let them preempt everything else as soon as they wake.
 
-## Setup
+## Setup of the bare-metal runs
 
 | | |
 |---|---|
@@ -36,7 +36,9 @@ The service is synthetic: a timer and a fixed amount of computation, without net
 
 We decided before measuring that the comparison that counts is boosted Gthulhu against EEVDF with weights and with `cpu.idle`.
 
-## Results
+## Bare-metal results
+
+*Pending. This table is filled only from runs on real hardware.*
 
 | | p50 µs | p99 µs | p99.9 µs | Batch throughput, % |
 |---|---:|---:|---:|---:|
@@ -56,6 +58,53 @@ The Gthulhu process itself used {{coloc.gthulhu-kernel-boost.gthulhu_cpu_pct}}% 
 [TO WRITE AFTER MEASUREMENT: what changed at p99 and p99.9 against the two bold EEVDF rows, and what it cost in batch throughput. Say so if ranges overlap or if EEVDF was better.]
 
 [TO WRITE AFTER MEASUREMENT: number of runs ejected by the kernel watchdog or otherwise invalid, per row, including zero.]
+
+## Emulated reference run
+
+!!! danger "Emulated numbers"
+    **QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements**
+
+While the bare-metal runs are pending, we ran the same kit in an emulated machine, where every arm sees the same simulated hardware. **In this run Gthulhu did not help: with the policy on, tail latency was worse than with EEVDF.**
+
+| Emulation setup | |
+|---|---|
+| Emulator | QEMU 8.2.2, TCG (no KVM), started with virtme-ng 1.42 |
+| Guest | 4 vCPUs on a 4-CPU host, 3 GB, Ubuntu kernel 7.0.0-56-generic |
+| Gthulhu | commit `2dfd190`, kernel mode; policy: priority 1 for the service threads |
+| Service | 2 threads, a request every 10 ms that costs 2 ms of CPU |
+| Batch | 8 busy processes |
+| Runs | 5 repetitions of 60 s in shuffled order; 30 of 30 valid, no ejections |
+
+Requests are 10 times longer and further apart than in the bare-metal setup, because the default load would mostly measure the emulator. We chose this from runs without batch, before comparing schedulers.
+
+*QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, 4 vCPUs, guest kernel 7.0.0-56-generic):*
+
+| | p50 ms | p99 ms | p99.9 ms | Batch units/s |
+|---|---:|---:|---:|---:|
+| **(a) No batch, EEVDF** | 3.14 [3.04, 3.62] | 4.84 [4.62, 5.53] | 6.33 [5.57, 63.5] | – |
+| No batch, Gthulhu with policy | 3.35 [3.16, 3.70] | 5.64 [5.40, 5.90] | 7.51 [6.97, 8.07] | – |
+| **(b) Batch, EEVDF with Kubernetes weights** | 2.72 [2.62, 2.88] | 8.46 [8.32, 8.77] | 10.5 [9.64, 10.6] | 3,733 [3,430, 3,794] |
+| Batch, EEVDF with `cpu.idle` | 2.97 [2.79, 3.41] | 8.68 [8.15, 9.45] | 10.9 [10.1, 11.5] | 3,424 [3,215, 3,614] |
+| Batch, Gthulhu, policy off | 4.39 [4.02, 4.65] | 10.7 [9.44, 12.3] | 14.4 [12.9, 17.9] | 3,463 [3,050, 3,644] |
+| **(c) Batch, Gthulhu, policy on** | 3.26 [2.66, 3.62] | 15.3 [10.9, 18.7] | 27.9 [18.7, 134] | 3,317 [3,083, 3,482] |
+
+*Median of 5 repetitions, [min, max].*
+
+The same data as ratios of medians. For latency, below 1 is better; for throughput, above 1 is better. *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements.*
+
+| Before → after, with batch | p50 | p99 | p99.9 | Batch throughput |
+|---|---:|---:|---:|---:|
+| EEVDF → Gthulhu, policy off | 1.61 | 1.26 | 1.37 | 0.93 |
+| Policy off → policy on | 0.74 | 1.43 | 1.94 | 0.96 |
+| **EEVDF → Gthulhu, policy on** | **1.20** | **1.81** | **2.66** | **0.89** |
+
+- **The policy helped the typical request and hurt the slowest ones.** Compared with Gthulhu without a policy, p50 was lower and p99 higher in all 5 repetitions.
+- **EEVDF was better where it matters.** Its p99 was lower than Gthulhu's with the policy in all 5 repetitions, and the ranges do not overlap. It also got more batch work done.
+- **We do not know the cause yet.** One candidate from reading the code: when no CPU is idle, a boosted thread is queued only on the CPU it last used. If the other boosted thread is running there, it waits, even if a batch process could be preempted elsewhere. This is untested.
+
+How far to trust this: each p99.9 rests on 12 requests per repetition, and one run without any batch work reached 63 ms, so p99.9 includes noise from the host. Emulation also changes the relative cost of scheduler code, interrupts and application work, so even the ratios may differ on real hardware. This is a reason to run the bare-metal test, not a substitute for it.
+
+The [raw data](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227) and the [commands](https://github.com/Gthulhu/Gthulhu/blob/main/docs/blog/measurement-runbook.md#8-functional-verification-via-virtme-ng) are in the main repository.
 
 ## What to know before trying this
 
