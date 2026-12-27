@@ -22,6 +22,9 @@ nav:
     - Claim2Core: claim2core.md
   - Blog:
     - All Posts: blog.md
+    - Batch Jobs Next to a Latency-Sensitive Service: colocation-tail-latency.md
+    - Scheduling the Host Side of LLM Serving: llm-serving-host-cpu.md
+    - Sharing Cores with a 5G User Plane: upf-shared-cores.md
     - "Goodbye main.bpf.c: Writing a sched_ext Scheduler in Go": go-ebpf-tinybpf.md
     - Fine-Tuning Gthulhu's Go User-Space Scheduler: userspace-scheduler-optimization.md
     - When Does CPU Scheduling Help AI Inference?: vllm-cpu-pressure.md
@@ -98,6 +101,9 @@ plugins:
             Troubleshooting: 疑難排解
             Blog: 文章
             All Posts: 全部文章
+            Batch Jobs Next to a Latency-Sensitive Service: 批次工作與延遲敏感服務共用節點
+            Scheduling the Host Side of LLM Serving: LLM 推論服務的 Host 端 CPU 排程
+            Sharing Cores with a 5G User Plane: 5G User Plane 與其他工作共用 CPU 核心
             Fine-Tuning Gthulhu's Go User-Space Scheduler: Gthulhu Go User-Space Scheduler 最佳化實錄
             "Goodbye main.bpf.c: Writing a sched_ext Scheduler in Go": 告別 main.bpf.c：以 Go 撰寫 sched_ext Scheduler
             Tutorials: 教學

@@ -4,6 +4,30 @@ Gthulhu 社群的技術文章、實驗紀錄與專案筆記。
 
 <div class="grid cards" markdown>
 
+-   :material-server:{ .lg .middle } **批次工作與延遲敏感服務共用節點：sched_ext Scheduler 能改變什麼？**
+
+    ---
+
+    草稿（英文）。可重現的 co-location 實驗，同時呈現 tail latency 與批次吞吐量，並與使用 Kubernetes 權重及 `cpu.idle` 的 EEVDF 比較。
+
+    [:octicons-arrow-right-24: 閱讀文章](colocation-tail-latency.md)
+
+-   :material-chip:{ .lg .middle } **GPU 正在等一條 CPU 執行緒：LLM 推論服務的 Host 端排程**
+
+    ---
+
+    草稿（英文）。CPU 忙碌時 engine 執行緒會延遲多久？只提高該執行緒的優先權會帶來什麼改變？
+
+    [:octicons-arrow-right-24: 閱讀文章](llm-serving-host-cpu.md)
+
+-   :material-radio-tower:{ .lg .middle } **5G User Plane 與其他工作共用 CPU 核心：sched_ext Scheduler 的適用範圍與限制**
+
+    ---
+
+    草稿（英文）。說明 CPU Scheduler 能影響哪些 UPF data path，並針對適用情境設計實驗。
+
+    [:octicons-arrow-right-24: 閱讀文章](upf-shared-cores.md)
+
 -   :material-language-go:{ .lg .middle } **告別 main.bpf.c：使用 TinyGo 與 tinybpf 以 Go 撰寫 sched_ext Scheduler**
 
     ---

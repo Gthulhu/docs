@@ -4,6 +4,30 @@ Technical articles, experiments, and project notes from the Gthulhu community.
 
 <div class="grid cards" markdown>
 
+-   :material-server:{ .lg .middle } **Batch Jobs Next to a Latency-Sensitive Service: What a sched_ext Scheduler Changes**
+
+    ---
+
+    Draft. A reproducible co-location experiment that reports tail latency and batch throughput together, against EEVDF with Kubernetes weights and `cpu.idle`.
+
+    [:octicons-arrow-right-24: Read article](colocation-tail-latency.md)
+
+-   :material-chip:{ .lg .middle } **Your GPU Is Waiting for a CPU Thread: Scheduling the Host Side of LLM Serving**
+
+    ---
+
+    Draft. How late does the engine thread run when the CPUs are busy, and what does boosting only that thread change?
+
+    [:octicons-arrow-right-24: Read article](llm-serving-host-cpu.md)
+
+-   :material-radio-tower:{ .lg .middle } **Sharing Cores with a 5G User Plane: Where a sched_ext Scheduler Helps, and Where It Cannot**
+
+    ---
+
+    Draft. Which UPF data paths a CPU scheduler can influence, and an experiment for the one it can.
+
+    [:octicons-arrow-right-24: Read article](upf-shared-cores.md)
+
 -   :material-language-go:{ .lg .middle } **Goodbye main.bpf.c: Writing a sched_ext Scheduler in Go**
 
     ---
