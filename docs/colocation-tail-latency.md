@@ -64,47 +64,102 @@ The Gthulhu process itself used {{coloc.gthulhu-kernel-boost.gthulhu_cpu_pct}}% 
 !!! danger "Emulated numbers"
     **QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements**
 
-While the bare-metal runs are pending, we ran the same kit in an emulated machine, where every arm sees the same simulated hardware. **In this run Gthulhu did not help: with the policy on, tail latency was worse than with EEVDF.**
+While the bare-metal runs are pending, we ran the same kit in an emulated machine. **In the first session, the policy made tail latency 1.8 times worse than EEVDF.** We traced the slow requests, found two defects in Gthulhu's kernel mode, and fixed them. **With the fix, Gthulhu comes close to EEVDF but does not beat it:** similar tail latency, a slower median and about a fifth less batch work.
 
 | Emulation setup | |
 |---|---|
 | Emulator | QEMU 8.2.2, TCG (no KVM), started with virtme-ng 1.42 |
 | Guest | 4 vCPUs on a 4-CPU host, 3 GB, Ubuntu kernel 7.0.0-56-generic |
-| Gthulhu | commit `2dfd190`, kernel mode; policy: priority 1 for the service threads |
+| Gthulhu | commit `2dfd190`, kernel mode; policy: priority 1, 5 ms slice for the service threads |
+| Fix | qumun [`0b0562b`](https://github.com/Gthulhu/qumun/commit/0b0562be01e49032146fff62901af7c1f117e50c), not merged or released yet |
 | Service | 2 threads, a request every 10 ms that costs 2 ms of CPU |
 | Batch | 8 busy processes |
-| Runs | 5 repetitions of 60 s in shuffled order; 30 of 30 valid, no ejections |
+| Runs | 5 repetitions of 60 s in shuffled order; 40 of 40 valid, no ejections |
 
-Requests are 10 times longer and further apart than in the bare-metal setup, because the default load would mostly measure the emulator. We chose this from runs without batch, before comparing schedulers.
+Requests are 10 times longer and further apart than in the bare-metal setup, because the default load would mostly measure the emulator. We chose this from runs without batch, before comparing schedulers, and did not change it afterwards.
+
+### Before and after the fix
+
+Old and new builds ran in the same shuffled session, because the host's speed drifts.
 
 *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, 4 vCPUs, guest kernel 7.0.0-56-generic):*
 
 | | p50 ms | p99 ms | p99.9 ms | Batch units/s |
 |---|---:|---:|---:|---:|
-| **(a) No batch, EEVDF** | 3.14 [3.04, 3.62] | 4.84 [4.62, 5.53] | 6.33 [5.57, 63.5] | – |
-| No batch, Gthulhu with policy | 3.35 [3.16, 3.70] | 5.64 [5.40, 5.90] | 7.51 [6.97, 8.07] | – |
-| **(b) Batch, EEVDF with Kubernetes weights** | 2.72 [2.62, 2.88] | 8.46 [8.32, 8.77] | 10.5 [9.64, 10.6] | 3,733 [3,430, 3,794] |
-| Batch, EEVDF with `cpu.idle` | 2.97 [2.79, 3.41] | 8.68 [8.15, 9.45] | 10.9 [10.1, 11.5] | 3,424 [3,215, 3,614] |
-| Batch, Gthulhu, policy off | 4.39 [4.02, 4.65] | 10.7 [9.44, 12.3] | 14.4 [12.9, 17.9] | 3,463 [3,050, 3,644] |
-| **(c) Batch, Gthulhu, policy on** | 3.26 [2.66, 3.62] | 15.3 [10.9, 18.7] | 27.9 [18.7, 134] | 3,317 [3,083, 3,482] |
+| **(a) No batch, EEVDF** | 3.82 [3.16, 4.12] | 5.53 [4.80, 6.33] | 7.14 [5.85, 8.52] | – |
+| No batch, Gthulhu with policy, fixed | 3.65 [3.23, 3.97] | 5.88 [5.50, 6.97] | 8.55 [7.85, 19.4] | – |
+| **(b) Batch, EEVDF with Kubernetes weights** | 3.37 [2.92, 4.07] | 10.3 [8.07, 11.5] | 16.2 [10.4, 21.5] | 2,866 [2,325, 3,191] |
+| Batch, EEVDF with `cpu.idle` | 3.73 [2.60, 4.23] | 10.2 [8.03, 10.8] | 14.3 [10.1, 15.2] | 2,481 [2,225, 3,451] |
+| Batch, Gthulhu, policy off | 4.91 [4.45, 5.14] | 12.7 [11.8, 13.2] | 18.0 [16.5, 28.9] | 2,645 [2,456, 3,070] |
+| Batch, Gthulhu, policy on, **before the fix** | 4.20 [3.81, 4.44] | 28.4 [15.7, 109] | 59.5 [25.8, 172] | 2,281 [2,141, 2,424] |
+| Same, with a 20 ms policy slice | 3.96 [3.56, 5.24] | 12.0 [9.16, 38.7] | 28.2 [11.5, 72.0] | 2,460 [1,566, 2,905] |
+| **(c) Batch, Gthulhu, policy on, with the fix** | 3.83 [3.35, 4.37] | 9.69 [9.15, 10.8] | 14.6 [11.7, 16.0] | 2,341 [1,900, 2,773] |
 
 *Median of 5 repetitions, [min, max].*
 
-The same data as ratios of medians. For latency, below 1 is better; for throughput, above 1 is better. *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements.*
+Policy on compared with EEVDF with weights, as ratios of medians within each session. For latency, below 1 is better; for throughput, above 1 is better. *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements.*
 
-| Before → after, with batch | p50 | p99 | p99.9 | Batch throughput |
+| EEVDF → Gthulhu, policy on | p50 | p99 | p99.9 | Batch throughput |
 |---|---:|---:|---:|---:|
-| EEVDF → Gthulhu, policy off | 1.61 | 1.26 | 1.37 | 0.93 |
-| Policy off → policy on | 0.74 | 1.43 | 1.94 | 0.96 |
-| **EEVDF → Gthulhu, policy on** | **1.20** | **1.81** | **2.66** | **0.89** |
+| First session, before the fix | 1.20 | 1.81 | 2.66 | 0.89 |
+| This session, before the fix | 1.25 | 2.76 | 3.67 | 0.80 |
+| This session, only a longer policy slice (20 ms) | 1.18 | 1.17 | 1.74 | 0.86 |
+| **This session, with the fix** | **1.14** | **0.94** | **0.90** | **0.82** |
 
-- **The policy helped the typical request and hurt the slowest ones.** Compared with Gthulhu without a policy, p50 was lower and p99 higher in all 5 repetitions.
-- **EEVDF was better where it matters.** Its p99 was lower than Gthulhu's with the policy in all 5 repetitions, and the ranges do not overlap. It also got more batch work done.
-- **We do not know the cause yet.** One candidate from reading the code: when no CPU is idle, a boosted thread is queued only on the CPU it last used. If the other boosted thread is running there, it waits, even if a batch process could be preempted elsewhere. This is untested.
+The 0.94 is not a win: the ranges overlap, and Gthulhu's p99 was higher than EEVDF's in 3 of 5 repetitions.
 
-How far to trust this: each p99.9 rests on 12 requests per repetition, and one run without any batch work reached 63 ms, so p99.9 includes noise from the host. Emulation also changes the relative cost of scheduler code, interrupts and application work, so even the ratios may differ on real hardware. This is a reason to run the bare-metal test, not a substitute for it.
+### The same comparison with less emulator noise
 
-The [raw data](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227) and the [commands](https://github.com/Gthulhu/Gthulhu/blob/main/docs/blog/measurement-runbook.md#8-functional-verification-via-virtme-ng) are in the main repository.
+With 4 vCPUs on 4 host CPUs, the emulator itself was short of CPU time (see below), which hides small differences. We added a session with 3 vCPUs and 6 batch processes, so that one host CPU stayed free. It is less favourable to Gthulhu.
+
+*QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, **3 vCPUs**, guest kernel 7.0.0-56-generic, 25 of 25 runs valid):*
+
+| | p50 ms | p99 ms | p99.9 ms | Batch units/s |
+|---|---:|---:|---:|---:|
+| No batch, EEVDF | 3.61 [3.20, 3.97] | 5.41 [4.97, 5.86] | 7.15 [6.07, 7.73] | – |
+| Batch, EEVDF with Kubernetes weights | 2.67 [2.51, 3.17] | 5.04 [4.69, 5.56] | 7.61 [6.55, 14.8] | 2,373 [1,870, 2,493] |
+| Batch, Gthulhu, policy off | 4.68 [4.54, 4.90] | 10.7 [10.2, 11.0] | 14.5 [14.1, 15.5] | 1,949 [1,846, 2,131] |
+| Batch, Gthulhu, policy on, before the fix | 2.79 [2.70, 3.45] | 5.55 [5.04, 12.8] | 12.8 [12.6, 25.3] | 1,942 [1,625, 2,170] |
+| Batch, Gthulhu, policy on, with the fix | 2.99 [2.71, 3.54] | 5.44 [5.21, 5.84] | 7.65 [6.79, 8.57] | 1,860 [1,686, 2,062] |
+| **EEVDF → Gthulhu with the fix** | **1.12** | **1.08** | **1.01** | **0.78** |
+
+**Gthulhu with the fix still loses to EEVDF here.** Its p50 was higher in all 5 repetitions, its p99 equal or higher in all 5, and it got less batch work done in all 5. The fix mattered most for p99.9.
+
+### Why the policy hurt
+
+We traced `sched_switch` and `sched_waking` and split each slow request into waiting to start, being interrupted, and running.
+
+**Scheduler defects, which exist on real hardware too:**
+
+1. **A boosted thread that outlived its slice gave way to batch work.** At the end of a slice the kernel asks Gthulhu for the next task before it queues the old one again ([kernel](https://github.com/torvalds/linux/blob/v7.0/kernel/sched/ext.c#L2248)). Gthulhu handed over a batch process ([`goland_dispatch`](https://github.com/Gthulhu/qumun/blob/41cb93f/ebpf/main.go#L1329)), and the boosted thread, still recorded as the one running, then queued behind it without preempting ([`handlePriorityTask`](https://github.com/Gthulhu/qumun/blob/41cb93f/ebpf/main.go#L806)). In the traces, threads were interrupted after 5.8 ms, just past the 5 ms slice, for a median of 5 ms. This compounds: a thread with a backlog never sleeps, so it got about half a CPU just when it had to catch up. One short stall took 3.6 seconds to clear.
+2. **Boosted threads never moved to another CPU while the machine was busy.** With no idle CPU, a boosted thread always went back to its last one ([`handlePriorityTask`](https://github.com/Gthulhu/qumun/blob/41cb93f/ebpf/main.go#L791)), even if the other boosted thread ran there and batch work ran elsewhere. In 3 of 13 instrumented runs of the old build, both threads shared one CPU from start to end; in the worst, p99 was 63 ms.
+
+A test shows both without any latency measurement. On two kernels, the old build interrupts a boosted thread 77 to 79 times in 20 bursts and leaves two boosted threads on one CPU in 100 of 100 rounds. The fixed build: 2 and 0. A longer policy slice avoids the first defect but not the second.
+
+**Effects of the emulator, which hit EEVDF as well:**
+
+- **Late timers.** With 4 vCPUs, 1% of timers fired about 6 ms late, because QEMU's main thread waited for a host CPU. With 3 vCPUs it was under 1 ms, and the p99 of EEVDF fell from about 10 to 6 ms. These two checks were short traced runs.
+- **Uneven speed.** In the 60-second traces, 5 to 6% of requests under EEVDF, and 5 to 10% under Gthulhu, needed more than 5 ms of CPU time for their 2 ms of work. EEVDF tolerated that. In Gthulhu each one ran into the first defect, so **the emulator made a real defect look much worse than it would on a quiet machine**.
+
+**Limits of the experiment:**
+
+- **There was little left to improve.** In the quieter session, EEVDF with Kubernetes weights had about the same p99 with batch as without. No scheduler can beat that; it can only match it. This workload can show harm, but hardly a benefit.
+- Each p99.9 rests on 12 requests per repetition.
+
+We also ruled out some suspects. The log shows priorities set once and not lost. cgroup weights are ignored with and without the policy, so they do not explain the difference between the two. The non-preemptive boost (priority 10) had a p99 of 11.6 to 12.7 ms, about the same as no policy.
+
+### What it would take to beat EEVDF
+
+Fixing defects is not enough. From the code and the measurements:
+
+- **Lower overhead.** Gthulhu's BPF programs used about 4.6% of the emulated machine and its Go process about 5%. That is just under half of the lost batch throughput; we have not explained the rest. Looking up priorities in per-task storage instead of hash maps, and an idle Go process in kernel mode, are the obvious first steps. On real hardware the shares will differ.
+- **Preemption without a policy.** Unboosted tasks wait in one shared queue and never preempt. EEVDF can preempt when a more urgent task wakes. That is why p99 with the policy off was 2.1 times that of EEVDF.
+- **Support for `cpu.weight`.** EEVDF knows from the Pod's CPU request that the service matters more. Gthulhu needs a policy to learn the same.
+- **Workloads that EEVDF handles badly.** A custom scheduler needs a case where weights are not enough, such as more boosted threads than CPUs, or knowledge that the kernel lacks. We have not shown one yet.
+
+How far to trust this: emulation changes the relative cost of scheduler code, interrupts and application work, so even the ratios may differ on real hardware. The default bare-metal load has requests of 0.2 ms, far below the slice, so the first defect should rarely show there, and the second may. The fix has not been timed in user mode, where the slice problem remains. It also has a price: a boosted thread that never sleeps now leaves a task pinned to the same CPU about 2% of it instead of 32%.
+
+The raw data ([first session](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227), [with the fix](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-fix), [3 vCPUs](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-fix-3cpu)), the [traces and sweeps behind the diagnosis](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261227-diagnosis) and the [commands](https://github.com/Gthulhu/Gthulhu/blob/main/docs/blog/measurement-runbook.md#8-functional-verification-via-virtme-ng) are in the main repository.
 
 ## What to know before trying this
 
