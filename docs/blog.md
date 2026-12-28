@@ -28,6 +28,14 @@ Technical articles, experiments, and project notes from the Gthulhu community.
 
     [:octicons-arrow-right-24: Read article](upf-shared-cores.md)
 
+-   :material-timer-outline:{ .lg .middle } **Threads with a Deadline: What Pod Weights Cannot Express**
+
+    ---
+
+    Draft. A game server, a video encoder and RocksDB, compared with Kubernetes weights, `nice` and `SCHED_FIFO`.
+
+    [:octicons-arrow-right-24: Read article](deadline-threads.md)
+
 -   :material-language-go:{ .lg .middle } **Goodbye main.bpf.c: Writing a sched_ext Scheduler in Go**
 
     ---

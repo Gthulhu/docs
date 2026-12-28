@@ -28,6 +28,14 @@ Gthulhu 社群的技術文章、實驗紀錄與專案筆記。
 
     [:octicons-arrow-right-24: 閱讀文章](upf-shared-cores.md)
 
+-   :material-timer-outline:{ .lg .middle } **有 Deadline 的執行緒：Pod 權重無法表達的事**
+
+    ---
+
+    草稿（英文）。以遊戲伺服器、影片編碼器與 RocksDB 為例，和 Kubernetes 權重、`nice` 及 `SCHED_FIFO` 比較。
+
+    [:octicons-arrow-right-24: 閱讀文章](deadline-threads.md)
+
 -   :material-language-go:{ .lg .middle } **告別 main.bpf.c：使用 TinyGo 與 tinybpf 以 Go 撰寫 sched_ext Scheduler**
 
     ---
