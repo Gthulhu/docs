@@ -64,7 +64,7 @@ These costs are assumptions, not a trace of a particular engine.
 ## What to know before trying this
 
 - **Test with your own engine.** The gain depends on how much of a step is CPU time. With long GPU steps, a late wakeup matters less.
-- **Kubernetes CPU requests and limits are not enforced** on a node while Gthulhu is attached; see [the co-location post](colocation-tail-latency.md).
+- **Kubernetes CPU requests and limits are not enforced** on a node while Gthulhu is attached. Support for requests exists but is not merged; see [the co-location post](colocation-tail-latency.md).
 - **Thread names change** between engine versions. Preview the policy before applying it, and check that it matches something.
 - **Use a node policy, not a Pod strategy.** In kernel mode, the Helm default, a Pod strategy reaches only the main thread of each process.
 - **Too few CPUs stays too few.** A scheduler chooses who waits; it adds no capacity.

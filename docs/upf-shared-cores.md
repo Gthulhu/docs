@@ -60,7 +60,7 @@ The forwarder is a minimal stand-in, not free5GC. Latency runs from the send cal
 - **`SCHED_FIFO` is the usual telecom answer** and was not tested here. It can also give a forwarder immediate access to a CPU, at the price of privileges and its own starvation risks. Compare against it before choosing.
 - **Dedicated cores are still the safest choice** if you can afford them. Sharing is for sites that cannot.
 - **An ejection matters more here.** If the kernel removes a stalled scheduler, packets may have waited for seconds before it did.
-- **Kubernetes CPU requests and limits are not enforced** on a node while Gthulhu is attached; see [the co-location post](colocation-tail-latency.md).
+- **Kubernetes CPU requests and limits are not enforced** on a node while Gthulhu is attached. Support for requests exists but is not merged; see [the co-location post](colocation-tail-latency.md).
 - **Loopback is not a network card.** There is no NIC interrupt, no NUMA effect and no line rate in these numbers.
 
 ## Reproduce it

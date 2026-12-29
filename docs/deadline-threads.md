@@ -72,45 +72,65 @@ We fixed the rule before measuring. "Better" means a median p99 at least 10% low
 !!! danger "Emulated numbers"
     **QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements**
 
-QEMU 8.2.2 without KVM, one guest with 3 and one with 4 vCPUs, guest kernel 7.0.0-56-generic. Gthulhu `2dfd190` in kernel mode with [Gthulhu/qumun#33](https://github.com/Gthulhu/qumun/pull/33), which is not merged; the policy is priority 1 with a 5 ms slice. 5 repetitions of 60 s per row and guest, in shuffled order. All runs are valid, with no ejections.
+QEMU 8.2.2 without KVM, one guest with 3 and one with 4 vCPUs, guest kernel 7.0.0-56-generic. Gthulhu `2dfd190` in kernel mode; the policy is priority 1 with a 5 ms slice. 5 repetitions of 60 s per row and guest, in shuffled order.
 
-Change of p99 with Gthulhu and its policy, 3 vCPUs / 4 vCPUs. Negative is better for Gthulhu. *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements.*
+### First: CPU requests have to count
 
-| | against Kubernetes weights | against `nice 19` | against `SCHED_FIFO` |
-|---|---:|---:|---:|
-| Game server | −44% / −55%: **better** | 0% / −8%: tie | +1% / −1%: tie |
-| Encoder | −55% / −48%: **better** | −20% / −29%: **better** | +11% / +20%: inconclusive, worse with 4 |
-| RocksDB | −38% / −28%: **better** | −31% / −9%: inconclusive | +1% / +14%: inconclusive, worse with 4 |
+Our first runs used a Gthulhu that ignores `cpu.weight`, as the released version does. Its policy helped the threads with a deadline and hurt the rest. [Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34) adds support for `cpu.weight` in kernel mode; it is not merged. We ran old and new builds in the same sessions. 3 vCPUs / 4 vCPUs; *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements:*
 
-**Naming threads helps, and Pod weights cannot do it. But Gthulhu is not the only way to name them:** `SCHED_FIFO` was as good or better in all three cases.
+| | Without support | With support |
+|---|---:|---:|
+| Game server, no policy: late ticks | 76% / 100% | 0.3% / 9.5% |
+| Game server, policy: helper work against EEVDF | −27% / −44% | +8% / +16% |
+| Encoder, policy: helper work against EEVDF | −53% / −35% | +3% / +8% |
+| RocksDB, policy: p99.9 against EEVDF | +54% / +20% | −61% / −53% |
+
+*EEVDF with Kubernetes weights, whose own late ticks in these sessions were 8.4% / 34%.*
+
+- **The collapse is gone.** Without a policy, a tick thread with a backlog used to get the share of any batch process, and that was less than it needs.
+- **The helpers keep their share.** They belong to the important Pod, and used to lose to batch jobs.
+- **The priority inversion in RocksDB is gone, too.** Boosted readers used to wait 10 to 48 ms for a RocksDB thread that was itself queued behind batch jobs. In traces, that happened 27, 21 and 24 times per run before, and 0, 0 and 1 times now.
+
+Traces of these sessions also showed a defect in the new build: a heavy thread could take the CPU from a boosted one for a whole slice. We fixed it and measured everything again. **All numbers below are from that second round,** with 180 of 180 runs valid and no ejections.
+
+### Against what Linux offers
+
+Change of p99, 3 vCPUs / 4 vCPUs. Negative is better for Gthulhu. *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements.*
+
+| | | against Kubernetes weights | against `nice 19` | against `SCHED_FIFO` |
+|---|---|---:|---:|---:|
+| Game server | policy | −45% / −55%: **better** | −1% / −9%: tie | +9% / −4%: tie |
+| | no policy | −40% / −51%: **better** | +6% / −1%: tie | +18% / +5%: inconclusive, worse with 3 |
+| Encoder | policy | −44% / −60%: **better** | −34% / −40%: **better** | +3% / +4%: tie |
+| | no policy | −34% / −59%: **better** | −23% / −38%: **better** | +21% / +7%: inconclusive, worse with 3 |
+| RocksDB | policy | −35% / −23%: **better** | −31% / +1%: inconclusive | +20% / +8%: inconclusive, worse with 3 |
+| | no policy | +2% / −26%: inconclusive | +8% / −3%: tie | +86% / +4%: inconclusive, worse with 3 |
+
+**Naming threads beats Pod weights under EEVDF in all three cases. Gthulhu never beat `SCHED_FIFO`.** And once Gthulhu respects weights, the policy adds less: compared with no policy it is a tie for the game server and inconclusive for the other two.
 
 ### Game server
 
 *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, **3 vCPUs**, guest kernel 7.0.0-56-generic):*
 
-| | p50 ms | p99 ms | p99.9 ms | Late ticks, % | Batch units/s |
-|---|---:|---:|---:|---:|---:|
-| EEVDF, no batch | 5.5 [5.4, 5.8] | 12.2 [11.7, 13.8] | 17.3 [16.9, 21.3] | 0.22 [0.18, 0.56] | – |
-| **EEVDF, Kubernetes weights** | 6.4 [6.1, 6.5] | 15.4 [13.9, 18.9] | 19.2 [17.8, 70.6] | 0.89 [0.52, 2.45] | 1,279 [1,156, 1,327] |
-| **EEVDF, helpers at `nice 19`** | 4.5 [4.5, 4.6] | 8.6 [8.5, 11.0] | 9.4 [9.1, 16.3] | 0.00 [0.00, 0.12] | 1,696 [1,602, 1,781] |
-| **EEVDF, critical threads `SCHED_FIFO`** | 4.4 [4.3, 4.5] | 8.5 [8.3, 9.0] | 9.7 [9.3, 20.7] | 0.00 [0.00, 0.20] | 1,310 [1,278, 1,348] |
-| Gthulhu, no policy | 6.7 [6.6, 6.8] | 14.8 [14.2, 15.4] | 19.1 [18.1, 20.8] | 0.68 [0.44, 0.91] | 1,560 [1,525, 1,588] |
-| **Gthulhu, critical threads boosted** | 4.5 [4.5, 4.6] | 8.6 [8.5, 8.8] | 9.9 [9.0, 10.3] | 0.00 [0.00, 0.03] | 1,622 [1,569, 1,643] |
+| | p50 ms | p99 ms | p99.9 ms | Late ticks, % | Helper units/s | Batch units/s |
+|---|---:|---:|---:|---:|---:|---:|
+| **EEVDF, Kubernetes weights** | 6.9 [6.6, 7.1] | 17.3 [16.6, 18.4] | 22.0 [19.6, 23.8] | 1.78 [1.24, 2.94] | 1,360 [1,333, 1,391] | 1,114 [993, 1,154] |
+| **EEVDF, helpers at `nice 19`** | 5.0 [4.8, 5.3] | 9.7 [9.0, 11.5] | 12.1 [9.9, 18.1] | 0.03 [0.00, 0.33] | 915 [897, 960] | 1,494 [1,404, 1,605] |
+| **EEVDF, critical threads `SCHED_FIFO`** | 4.7 [4.6, 4.8] | 8.8 [8.7, 9.1] | 9.8 [9.7, 10.9] | 0.00 [0.00, 0.01] | 1,365 [1,323, 1,369] | 1,146 [1,085, 1,175] |
+| Gthulhu, no policy | 5.4 [5.4, 5.8] | 10.3 [10.3, 12.8] | 13.6 [13.1, 19.5] | 0.03 [0.03, 0.35] | 1,512 [1,430, 1,514] | 961 [837, 962] |
+| **Gthulhu, critical threads boosted** | 5.1 [4.9, 5.6] | 9.6 [9.1, 12.5] | 12.7 [10.0, 23.1] | 0.03 [0.00, 0.36] | 1,429 [1,322, 1,456] | 906 [711, 955] |
 
 *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, **4 vCPUs**, guest kernel 7.0.0-56-generic):*
 
-| | p50 ms | p99 ms | p99.9 ms | Late ticks, % | Batch units/s |
-|---|---:|---:|---:|---:|---:|
-| EEVDF, no batch | 6.1 [5.7, 7.1] | 14.7 [13.3, 20.7] | 21.6 [18.1, 26.2] | 0.65 [0.34, 3.66] | – |
-| **EEVDF, Kubernetes weights** | 7.6 [7.2, 7.9] | 33.0 [32.3, 38.9] | 49.8 [45.0, 57.4] | 11.65 [9.60, 14.80] | 1,439 [1,419, 1,496] |
-| **EEVDF, helpers at `nice 19`** | 6.0 [5.8, 7.0] | 16.1 [15.2, 23.7] | 31.9 [23.7, 37.3] | 1.17 [0.82, 6.37] | 1,710 [1,345, 1,771] |
-| **EEVDF, critical threads `SCHED_FIFO`** | 5.7 [5.5, 5.9] | 14.9 [14.0, 16.4] | 21.0 [20.1, 22.7] | 0.74 [0.56, 1.59] | 1,442 [1,311, 1,491] |
-| Gthulhu, no policy | 13,899 [11,851, 16,580] | 21,220 [19,441, 24,711] | 21,555 [19,628, 24,949] | 100 [100, 100] | 1,670 [1,584, 1,738] |
-| **Gthulhu, critical threads boosted** | 5.8 [5.6, 6.2] | 14.8 [14.1, 18.7] | 21.9 [18.6, 28.4] | 0.73 [0.48, 2.67] | 1,929 [1,783, 2,016] |
+| | p50 ms | p99 ms | p99.9 ms | Late ticks, % | Helper units/s | Batch units/s |
+|---|---:|---:|---:|---:|---:|---:|
+| **EEVDF, Kubernetes weights** | 7.5 [7.0, 8.2] | 25.8 [20.3, 45.1] | 40.9 [28.7, 91.9] | 6.37 [4.25, 15.9] | 1,759 [1,596, 1,817] | 1,496 [1,284, 1,622] |
+| **EEVDF, helpers at `nice 19`** | 5.7 [5.4, 5.8] | 12.8 [12.2, 15.4] | 17.8 [16.1, 29.4] | 0.21 [0.13, 0.94] | 1,481 [1,422, 1,491] | 1,863 [1,838, 1,928] |
+| **EEVDF, critical threads `SCHED_FIFO`** | 5.6 [5.1, 6.3] | 12.0 [10.8, 16.5] | 15.2 [12.9, 22.4] | 0.05 [0.00, 1.48] | 1,816 [1,571, 1,876] | 1,620 [1,278, 1,734] |
+| Gthulhu, no policy | 5.9 [5.9, 6.2] | 12.6 [12.3, 14.3] | 15.5 [14.8, 19.7] | 0.08 [0.05, 0.52] | 2,007 [1,941, 2,010] | 1,397 [1,281, 1,420] |
+| **Gthulhu, critical threads boosted** | 5.4 [5.4, 5.9] | 11.6 [11.4, 14.8] | 18.8 [14.0, 20.8] | 0.10 [0.04, 0.56] | 1,994 [1,850, 2,014] | 1,357 [1,130, 1,444] |
 
 *Median of 5 repetitions, [min, max].*
-
-**Without a policy, the game server collapsed with 4 vCPUs.** It fell about 20 seconds behind in all 5 repetitions. Gthulhu ignores CPU weights, so a tick thread with a backlog gets the share of any batch process, and that was less than it needs.
 
 ### Encoder
 
@@ -118,25 +138,23 @@ Change of p99 with Gthulhu and its policy, 3 vCPUs / 4 vCPUs. Negative is better
 
 *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, **3 vCPUs**, guest kernel 7.0.0-56-generic):*
 
-| | p50 ms | p99 ms | p99.9 ms | Late frames, % | Batch units/s |
-|---|---:|---:|---:|---:|---:|
-| EEVDF, no batch | 15.3 [13.1, 20.2] | 26.2 [21.7, 38.5] | 31.8 [26.4, 45.6] | 0.00 [0.00, 2.94] | – |
-| **EEVDF, Kubernetes weights** | 20.5 [18.6, 21.0] | 44.9 [29.6, 84.9] | 65.1 [34.9, 159] | 6.28 [0.11, 7.83] | 856 [809, 1,061] |
-| **EEVDF, helpers at `nice 19`** | 12.8 [11.5, 15.8] | 25.4 [25.1, 29.6] | 37.6 [29.4, 59.2] | 0.17 [0.00, 0.67] | 1,194 [936, 1,353] |
-| **EEVDF, critical threads `SCHED_FIFO`** | 11.2 [10.6, 12.4] | 18.3 [15.2, 23.0] | 25.6 [17.9, 28.7] | 0.00 [0.00, 0.00] | 902 [759, 1,029] |
-| Gthulhu, no policy | 20.1 [17.9, 21.4] | 31.1 [28.0, 37.0] | 36.1 [33.8, 56.2] | 0.56 [0.11, 2.39] | 1,124 [989, 1,328] |
-| **Gthulhu, critical threads boosted** | 12.1 [10.7, 13.0] | 20.3 [15.4, 23.7] | 26.3 [16.3, 33.9] | 0.00 [0.00, 0.11] | 1,468 [1,336, 1,682] |
+| | p50 ms | p99 ms | p99.9 ms | Late frames, % | Helper units/s | Batch units/s |
+|---|---:|---:|---:|---:|---:|---:|
+| **EEVDF, Kubernetes weights** | 20.0 [19.5, 20.3] | 33.9 [33.3, 40.4] | 41.3 [39.8, 53.2] | 1.17 [1.00, 4.06] | 1,364 [1,330, 1,395] | 1,046 [975, 1,074] |
+| **EEVDF, helpers at `nice 19`** | 13.6 [13.3, 16.3] | 29.1 [28.2, 33.7] | 45.5 [33.8, 53.7] | 0.39 [0.11, 1.06] | 1,092 [962, 1,147] | 1,261 [1,050, 1,327] |
+| **EEVDF, critical threads `SCHED_FIFO`** | 11.2 [10.9, 11.6] | 18.6 [16.3, 20.0] | 23.1 [22.1, 24.5] | 0.00 [0.00, 0.00] | 1,351 [1,337, 1,390] | 1,054 [1,018, 1,096] |
+| Gthulhu, no policy | 13.5 [13.0, 15.1] | 22.4 [20.8, 27.4] | 31.6 [27.2, 32.9] | 0.06 [0.00, 0.06] | 1,462 [1,380, 1,476] | 875 [746, 921] |
+| **Gthulhu, critical threads boosted** | 12.9 [12.7, 16.4] | 19.2 [18.8, 27.5] | 23.8 [21.8, 38.6] | 0.00 [0.00, 0.22] | 1,390 [1,210, 1,426] | 882 [569, 918] |
 
 *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, **4 vCPUs**, guest kernel 7.0.0-56-generic):*
 
-| | p50 ms | p99 ms | p99.9 ms | Late frames, % | Batch units/s |
-|---|---:|---:|---:|---:|---:|
-| EEVDF, no batch | 16.1 [14.3, 18.5] | 30.4 [25.3, 32.6] | 35.8 [35.1, 42.6] | 0.39 [0.17, 0.89] | – |
-| **EEVDF, Kubernetes weights** | 20.2 [18.2, 22.3] | 51.3 [37.5, 62.9] | 66.7 [53.4, 82.5] | 10.56 [3.11, 13.72] | 1,589 [1,332, 1,819] |
-| **EEVDF, helpers at `nice 19`** | 16.6 [15.1, 17.4] | 38.0 [32.1, 57.1] | 55.3 [39.3, 81.8] | 2.61 [0.89, 5.33] | 1,867 [1,762, 2,068] |
-| **EEVDF, critical threads `SCHED_FIFO`** | 11.8 [11.0, 12.4] | 22.4 [19.3, 26.9] | 30.0 [24.7, 35.2] | 0.00 [0.00, 0.11] | 1,598 [1,522, 1,810] |
-| Gthulhu, no policy | 19.5 [17.7, 22.6] | 31.1 [28.3, 43.8] | 39.0 [34.0, 50.7] | 0.33 [0.22, 7.00] | 1,727 [1,499, 2,084] |
-| **Gthulhu, critical threads boosted** | 13.9 [12.0, 16.1] | 26.9 [22.4, 32.5] | 34.1 [26.4, 62.7] | 0.11 [0.00, 0.83] | 2,162 [1,892, 2,388] |
+| | p50 ms | p99 ms | p99.9 ms | Late frames, % | Helper units/s | Batch units/s |
+|---|---:|---:|---:|---:|---:|---:|
+| **EEVDF, Kubernetes weights** | 21.4 [19.9, 28.3] | 64.5 [41.5, 199] | 86.5 [70.2, 241] | 11.7 [4.61, 40.4] | 1,702 [1,492, 1,823] | 1,396 [1,093, 1,561] |
+| **EEVDF, helpers at `nice 19`** | 17.9 [17.4, 19.5] | 43.3 [33.5, 58.8] | 80.1 [59.9, 104] | 2.94 [1.11, 9.50] | 1,366 [1,208, 1,535] | 1,776 [1,581, 1,952] |
+| **EEVDF, critical threads `SCHED_FIFO`** | 13.1 [12.8, 15.0] | 24.9 [21.8, 31.7] | 31.4 [24.9, 39.8] | 0.00 [0.00, 0.67] | 1,750 [1,569, 1,836] | 1,405 [1,205, 1,532] |
+| Gthulhu, no policy | 14.6 [13.9, 16.5] | 26.7 [23.6, 43.9] | 34.8 [29.2, 57.8] | 0.22 [0.00, 3.61] | 1,957 [1,802, 2,009] | 1,240 [979, 1,374] |
+| **Gthulhu, critical threads boosted** | 14.5 [13.0, 19.3] | 25.8 [22.5, 41.5] | 34.6 [28.5, 54.6] | 0.17 [0.00, 4.56] | 1,882 [1,654, 1,945] | 1,187 [768, 1,364] |
 
 *Median of 5 repetitions, [min, max].*
 
@@ -150,44 +168,50 @@ A request is 4 lookups. Buffers and levels are tiny, to force constant compactio
 
 | | p50 ms | p99 ms | p99.9 ms | Files in level 0 at the end | Batch units/s |
 |---|---:|---:|---:|---:|---:|
-| EEVDF, no batch | 3.1 [2.7, 4.0] | 7.7 [7.1, 10.7] | 15.4 [10.7, 20.3] | 3 [3, 7] | – |
-| **EEVDF, Kubernetes weights** | 2.9 [2.8, 3.0] | 8.3 [7.3, 11.9] | 23.2 [10.9, 61.1] | 3 [3, 8] | 1,096 [1,041, 1,152] |
-| **EEVDF, helpers at `nice 19`** | 2.5 [2.2, 2.7] | 7.4 [6.5, 8.8] | 12.9 [10.9, 19.1] | 8 [5, 10] | 1,304 [1,155, 1,399] |
-| **EEVDF, critical threads `SCHED_FIFO`** | 2.3 [2.1, 2.3] | 5.1 [3.8, 5.4] | 7.4 [6.7, 8.8] | 7 [3, 8] | 1,164 [1,147, 1,417] |
-| Gthulhu, no policy | 3.3 [3.3, 3.5] | 8.5 [7.8, 9.6] | 17.7 [14.4, 18.2] | 16 [11, 18] | 1,741 [1,695, 1,761] |
-| **Gthulhu, critical threads boosted** | 2.3 [2.2, 2.6] | 5.1 [4.6, 10.6] | 27.9 [24.9, 29.0] | 18 [11, 18] | 1,676 [1,428, 1,769] |
+| **EEVDF, Kubernetes weights** | 3.5 [3.4, 3.9] | 9.9 [9.8, 15.5] | 15.9 [13.1, 28.9] | 7 [3, 9] | 943 [845, 1,021] |
+| **EEVDF, helpers at `nice 19`** | 3.0 [2.7, 3.3] | 9.4 [7.9, 14.2] | 19.4 [13.1, 28.7] | 9 [5, 12] | 1,119 [902, 1,167] |
+| **EEVDF, critical threads `SCHED_FIFO`** | 2.5 [2.5, 2.8] | 5.4 [5.1, 6.1] | 8.0 [7.1, 9.8] | 7 [4, 9] | 1,124 [897, 1,184] |
+| Gthulhu, no policy | 3.5 [3.3, 3.9] | 10.1 [6.9, 11.0] | 29.8 [16.0, 139] | 5 [5, 9] | 737 [541, 886] |
+| **Gthulhu, critical threads boosted** | 2.8 [2.7, 3.1] | 6.5 [4.8, 7.3] | 12.2 [6.9, 14.7] | 9 [6, 9] | 796 [686, 968] |
 
 *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, **4 vCPUs**, guest kernel 7.0.0-56-generic):*
 
 | | p50 ms | p99 ms | p99.9 ms | Files in level 0 at the end | Batch units/s |
 |---|---:|---:|---:|---:|---:|
-| EEVDF, no batch | 3.3 [2.8, 3.7] | 9.1 [6.8, 10.2] | 15.0 [9.6, 20.2] | 4 [2, 6] | – |
-| **EEVDF, Kubernetes weights** | 3.2 [2.9, 3.7] | 13.4 [10.4, 16.1] | 29.2 [13.5, 46.0] | 5 [4, 7] | 1,466 [1,402, 1,644] |
-| **EEVDF, helpers at `nice 19`** | 3.0 [2.6, 3.4] | 10.5 [9.4, 12.5] | 19.6 [15.7, 24.9] | 9 [7, 11] | 1,644 [1,462, 1,767] |
-| **EEVDF, critical threads `SCHED_FIFO`** | 2.6 [2.5, 3.1] | 8.5 [8.0, 9.6] | 11.4 [9.7, 14.2] | 5 [2, 7] | 1,561 [1,325, 1,747] |
-| Gthulhu, no policy | 3.9 [3.6, 4.1] | 12.7 [11.2, 13.0] | 18.4 [16.5, 20.8] | 15 [11, 16] | 1,809 [1,672, 2,014] |
-| **Gthulhu, critical threads boosted** | 2.7 [2.6, 3.3] | 9.6 [8.4, 10.2] | 27.5 [18.8, 29.2] | 17 [15, 17] | 2,026 [1,768, 2,119] |
+| **EEVDF, Kubernetes weights** | 3.7 [3.2, 4.6] | 13.4 [11.0, 16.7] | 24.7 [19.9, 32.8] | 6 [3, 8] | 1,393 [1,018, 1,443] |
+| **EEVDF, helpers at `nice 19`** | 3.2 [3.0, 3.6] | 10.2 [9.1, 14.0] | 19.1 [13.3, 30.9] | 10 [5, 12] | 1,585 [1,276, 1,691] |
+| **EEVDF, critical threads `SCHED_FIFO`** | 3.2 [2.7, 3.5] | 9.6 [7.7, 10.2] | 12.1 [9.2, 16.9] | 4 [2, 7] | 1,352 [1,260, 1,636] |
+| Gthulhu, no policy | 3.4 [3.2, 4.2] | 10.0 [9.1, 12.8] | 16.4 [11.4, 32.7] | 6 [2, 8] | 1,336 [1,000, 1,437] |
+| **Gthulhu, critical threads boosted** | 3.8 [3.4, 4.6] | 10.4 [8.7, 13.4] | 13.1 [11.3, 28.1] | 4 [3, 7] | 1,088 [727, 1,288] |
 
-*Median of 5 repetitions, [min, max]. The session with 3 vCPUs is a repeat: other work on the host disturbed the first one. We decided to repeat it before looking at the results, and [both are published](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/rocksdb/emulated-20261228).*
+*Median of 5 repetitions, [min, max].*
 
-**p99 improves and p99.9 gets worse.** With Gthulhu's policy it is 2.2 and 1.4 times that of `nice 19`. We traced it. In about 0.3% of the requests, a boosted reader waited 10 to 48 ms for another thread. Mostly that was a RocksDB thread for flush or compaction, which had no boost and was itself waiting for a CPU behind batch jobs. This is priority inversion, presumably over a lock. Boosting the flush and compaction threads at a weaker level might fix it; we have not tried.
+**With the policy, p99.9 is now better than with weights and than with `nice 19`,** and a tie with `SCHED_FIFO` by our rule, though 53% and 8% higher.
 
-The lower p99 is also partly borrowed. Compaction fell behind, with 17 to 18 files in level 0 instead of 3 to 5, and RocksDB slows writes down at 20.
+**Without a policy, p99.9 got worse with 3 vCPUs: 87% higher than under EEVDF with weights,** in all 5 repetitions, and 139 ms in one. With 4 vCPUs it was 33% lower. We traced 12 more runs without a policy. In 20 of the 35 long waits, no batch job was running: flush and compaction held two CPUs, and the readers and the writer shared the third. They all belong to one Pod and weigh the same, so weights cannot help, and this is what a policy is for. Gthulhu's own process also interrupted the readers, and one wait was a stall of the emulator. **None of the traces reproduced the 139 ms run; it is unexplained.**
 
 ### Who pays
 
-The boost took CPU time from the wrong threads. Against Kubernetes weights, the helpers of the game server got 24% and 35% less work done, those of the encoder 46% and 42% less. The batch jobs, which matter least, got 27% to 71% *more* in the three cases. `SCHED_FIFO` barely changed either in the first two. The reason is again that Gthulhu ignores weights: a helper thread in an important Pod is worth no more than a batch job.
+Batch jobs do. Against EEVDF with weights they got less work done in every case. *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements:*
+
+| Batch work, 3 / 4 vCPUs | policy | no policy |
+|---|---:|---:|
+| Game server | −19% / −9% | −14% / −7% |
+| Encoder | −16% / −15% | −16% / −11% |
+| RocksDB | −16% / −22% | −22% / −4% |
+
+In the first two cases most of it went to the helper threads, which got 2% to 15% more: helpers and batch jobs together did 0.94 to 1.05 times the work. `SCHED_FIFO` got as good a p99 without that price.
 
 ## When would you use Gthulhu for this?
 
 - **If you can change the program,** start with `nice 19` for the threads that can wait. It is one call. For the game server it did as well as anything else.
 - **If you can grant `CAP_SYS_NICE`** and trust the critical threads to sleep, `SCHED_FIFO` did best here.
 - **If you can do neither,** for example with a vendor's binary, a Gthulhu node policy selects threads by name from outside. That is its advantage here: operation, not speed. A privileged agent running `chrt` could do the same.
-- **If critical threads share locks with the others,** as in a database, look at p99.9 before you trust p99.
+- **If critical threads share locks with the others,** as in a database, look at p99.9 before you trust p99. With a Gthulhu that ignores `cpu.weight`, it got worse.
 
 ## What to know before trying this
 
-- **CPU requests and limits stop working on that node,** as described [in the co-location post](colocation-tail-latency.md#what-to-know-before-trying-this). Every service there needs a policy, not only the one you want to speed up.
+- **CPU requests and limits stop working on that node** with the released Gthulhu, as described [in the co-location post](colocation-tail-latency.md#what-to-know-before-trying-this). Every service there then needs a policy. [Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34), not merged, makes requests count; limits stay unenforced.
 - **Policies are polled every 5 seconds by default,** so short-lived threads never get one.
 - **Emulation changes the relative cost of things.** Even the ratios may differ on real hardware.
 

@@ -195,8 +195,23 @@ Fixing defects is not enough. From the code and the measurements:
 
 - **Lower overhead.** With the first fix, Gthulhu's BPF programs used about 4.6% of the emulated machine and its Go process about 5%. The Go process is now mostly idle. Boosted threads still take 1.5 to 1.9 times as long as under EEVDF to start running, at the median. Looking up priorities in per-task storage instead of hash maps is an untested next step. On real hardware the shares will differ.
 - **Preemption without a policy.** Unboosted tasks wait in one shared queue and never preempt. EEVDF can preempt when a more urgent task wakes. That is why p99 with the policy off was 2.1 times that of EEVDF.
-- **Support for `cpu.weight`.** EEVDF knows from the Pod's CPU request that the service matters more. Gthulhu needs a policy to learn the same.
+- **Support for `cpu.weight`.** EEVDF knows from the Pod's CPU request that the service matters more. Gthulhu needed a policy to learn the same. We have built this since, and it did not beat EEVDF either: see [below](#with-support-for-cpuweight).
 - **Workloads that EEVDF handles badly.** A custom scheduler needs a case where weights are not enough, such as more boosted threads than CPUs, or knowledge that the kernel lacks. [A later post](deadline-threads.md) shows one, threads with and without a deadline in the same process, but there `SCHED_FIFO` does as well as Gthulhu or better.
+
+### With support for `cpu.weight`
+
+[Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34) makes kernel mode divide the CPUs by `cpu.weight`, so a Pod's CPU request counts again. It also lets a waking thread preempt one with less than half its weight, without any policy. It is not merged. We ran the same workload again, 5 repetitions in each of two guests, with the rule fixed beforehand. The table shows the change against EEVDF with Kubernetes weights. For latency, negative is better for Gthulhu; for throughput, positive.
+
+*QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, guest kernel 7.0.0-56-generic, 40 of 40 runs valid):*
+
+| Against EEVDF with weights, 3 / 4 vCPUs | p50 | p99 | p99.9 | Batch throughput |
+|---|---:|---:|---:|---:|
+| Gthulhu, no policy | +9% / +15% | +12% / +7% | −21% / +1% | −1% / −4% |
+| Gthulhu, policy on | +10% / +7% | +5% / +6% | −22% / +3% | −2% / −3% |
+
+**Without a policy, Gthulhu is now close to EEVDF.** In an earlier round with the old build in the same session, the p99 without a policy was 2.1 and 1.3 times that of EEVDF, and weight support removed 50% and 25% of it. It is still not better than EEVDF: with 3 vCPUs p99 is worse by our rule, with 4 it is a tie.
+
+**With a policy it is still parity at best.** p99 is a tie, but it was higher than under EEVDF in 9 of 10 repetitions, and so was p50 in all 10. Both rounds [are published](https://github.com/Gthulhu/Gthulhu/tree/main/docs/blog/kits/colocation/emulated-20261228-cpu-weight-2).
 
 How far to trust this: emulation changes the relative cost of scheduler code, interrupts and application work, so even the ratios may differ on real hardware. The default bare-metal load has requests of 0.2 ms, far below the slice, so the first defect should rarely show there, and the second may. The fix has not been timed in user mode, where the slice problem remains. It also has a price: a boosted thread that never sleeps now leaves a task pinned to the same CPU about 2% of it instead of 32%.
 
@@ -204,7 +219,7 @@ The raw data ([first session](https://github.com/Gthulhu/Gthulhu/tree/main/docs/
 
 ## What to know before trying this
 
-- **CPU requests and limits stop working on that node.** Gthulhu does not implement the kernel's cgroup callbacks for CPU weight and bandwidth. While it is attached, requests lose their weight and limits are not enforced; `cpuset` still works. Without a policy, a batch Pod competes as an equal of your service.
+- **CPU requests and limits stop working on that node.** The released Gthulhu does not implement the kernel's cgroup callbacks for CPU weight and bandwidth. While it is attached, requests lose their weight and limits are not enforced; `cpuset` still works. Without a policy, a batch Pod competes as an equal of your service. [Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34), not merged, makes requests count in kernel mode. Limits stay unenforced.
 - **A boost is close to absolute.** A boosted thread that never sleeps can starve others on its CPU. Boost threads that do short bursts of work.
 - **Scheduling is not all of interference.** Shared cache, memory bandwidth and SMT siblings are untouched.
 - **If Gthulhu stalls, the kernel removes it** after about 5 seconds and everything returns to EEVDF. The machine survives, but the benefit disappears quietly.
