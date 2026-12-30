@@ -231,7 +231,7 @@ api:
 重點：
 
 - `monitor.enabled` 控制 eBPF metrics collector；
-- `scheduler.mode` 控制 monitor-only / Gthulhu / upstream scx 行為；
+- `scheduler.mode` 控制 monitor-only / Gthulhu / upstream `scx` 行為（包含 `scx_layered` 策略導引與 `scx_lavd` 觀測，詳見[載入 sched_ext 排程器](scx-loader.zh.md)）；
 - `scheduler.kernel_mode` 啟用 experimental BPF-side priority path；
 - `api.enabled` 控制是否與 Decision Maker 溝通。
 
