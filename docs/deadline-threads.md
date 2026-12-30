@@ -190,6 +190,22 @@ A request is 4 lookups. Buffers and levels are tiny, to force constant compactio
 
 **Without a policy, p99.9 got worse with 3 vCPUs: 87% higher than under EEVDF with weights,** in all 5 repetitions, and 139 ms in one. With 4 vCPUs it was 33% lower. We traced 12 more runs without a policy. In 20 of the 35 long waits, no batch job was running: flush and compaction held two CPUs, and the readers and the writer shared the third. They all belong to one Pod and weigh the same, so weights cannot help, and this is what a policy is for. Gthulhu's own process also interrupted the readers, and one wait was a stall of the emulator. **None of the traces reproduced the 139 ms run; it is unexplained.**
 
+### A further step: threads of equal weight
+
+The p99.9 above comes from threads of one Pod that weigh the same. So we tried a rule that lets a thread preempt one of equal weight whose bursts of work are longer, and another that stops threads with long bursts from preempting anything. A new round, 500 valid runs, criteria fixed beforehand, neither rule merged:
+
+*QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, 3 / 4 vCPUs, guest kernel 7.0.0-56-generic):*
+
+| Without a policy | Before the rules | With them |
+|---|---:|---:|
+| RocksDB p99.9 against EEVDF with weights | −12% / −17% | −33% / −16% |
+| RocksDB: waits of 10 ms or more for a CPU, 12 traced runs each, 3 vCPUs, in separate sessions | 27 | 1 |
+| Game server: worst tick p99 of 5 runs | 14 / 35 ms | 18 / **254 ms** |
+
+**The first two rows are what we wanted. The last one is a regression.** When a tick thread falls behind, it works off its backlog without sleeping. Its burst grows, and to the rules it looks like a batch job: it may not preempt any more, and the helper threads of its own Pod take the CPU from it. So it falls further behind. The length of a burst cannot tell a late thread from a batch job. With a policy, which names the thread, p99 stayed at 18 ms.
+
+Four of our nine criteria were missed, among them batch work of at least 90% of EEVDF's in every case. [All results](https://github.com/Gthulhu/Gthulhu/blob/main/docs/blog/kits/third-round.md), including user mode.
+
 ### Who pays
 
 Batch jobs do. Against EEVDF with weights they got less work done in every case. *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements:*
