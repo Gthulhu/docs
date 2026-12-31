@@ -1,8 +1,8 @@
 # Loading sched_ext Schedulers
 
-Gthulhu can load upstream Linux `sched_ext` schedulers at runtime—through the **Scheduler Runtime Config** panel in the Web GUI or via `scheduler.mode: scx` in YAML—without redeploying the cluster.
+Since v1.2.0, you can load a Linux `sched_ext` scheduler from **Scheduler Runtime Config** in the Web GUI without redeploying the cluster.
 
-Depending on the scheduler you choose, Gthulhu provides different levels of integration:
+`scx_layered` policy steering, `scx_lavd` statistics, and the `scheduler.scx.*` settings require Gthulhu **v2.1.0 or later**.
 
 - **`scx_layered`** — translates Decision Maker scheduling policies into BPF task hints for coarse-grained preemptive steering and collects per-layer `scx_stats`.
 - **`scx_lavd`** — runs in observe-only mode while collecting live `scx_stats` counters (`nr_sched`, `nr_preempt`, `power_mode`, and latency-criticality metrics).
@@ -34,19 +34,22 @@ Use Gthulhu kernel mode when you need the full range of positive priorities or a
 
 ## Policy Steering with `scx_layered`
 
+!!! note "Prototype"
+    We have measured policy steering only in virtual machines. [Issue #223](https://github.com/Gthulhu/Gthulhu/issues/223) tracks the pending bare-metal tests.
+
 When `scheduler.mode` is `scx` and `scheduler.scheduler_name` is `scx_layered`, Gthulhu generates a three-layer configuration (`latency`, `baseline`, and `default`) and owns the pinned BPF task hint map. Decision Maker strategies—from both [Kubernetes scheduling policies](gui.md) and [Node-level scheduling policies](node-policies.md)—are reconciled into task hints:
 
 | Decision Maker Strategy | Target Layer | Hint Value | Behavior |
 |-------------------------|--------------|------------|----------|
 | Priority `1`–`9` | `latency` | `1` | Preemptive layer using `scheduler.slice_ns_default` |
-| Priority `10`–`20` | `baseline` | `2` | Non-preemptive layer with the same settings as unhinted `default` (degradation warning logged) |
-| Priority `0` or strategy removed | `baseline` | `2` | Neutral withdrawal to move the task out of `latency` |
+| Priority `10`–`20` | `baseline` | `2` | Non-preemptive layer with the same settings as unhinted `default` |
+| Priority `0` or strategy removed | `baseline` | `2` | Gthulhu writes a neutral hint only if the thread had an active hint. Threads that never had a hint stay in `default`. |
 
-Important behavior to keep in mind:
+The runner logs a degradation warning for both priority bands because each band maps several priority levels to a single layer.
 
 - **Shared time slice**: All three generated layers use `scheduler.slice_ns_default` (minimum `1000` µs). Per-thread `execution_time` overrides are replaced by the layer slice, and the runner logs a warning showing both the requested and applied values.
 - **Identity binding & new threads**: Hints are bound to `(TID, start_time)` to protect against TID reuse. Newly spawned threads do not inherit hints automatically; a thread may wait for the next Decision Maker poll (default 5 s), task scan, and enqueue before a hint takes effect.
-- **Neutral withdrawal & safety fallback**: Deleting a hint in `scx_layered` does not by itself evict a task from its old layer, so Gthulhu writes and verifies the neutral hint `2`. If neutral writes keep failing for more than 10 seconds—or if a readback fails with sustained evidence that the task is runnable—Gthulhu stops `scx_layered`, logs `forced_eevdf_fallback`, and hands scheduling back to Linux's default EEVDF scheduler until configuration changes or shutdown.
+- **Neutral withdrawal & safety fallback**: Deleting a hint in `scx_layered` does not by itself evict a task from its old layer, so Gthulhu writes and verifies the neutral hint `2`. If neutral writes keep failing for more than 10 seconds or if a readback fails with sustained evidence that the task is runnable, Gthulhu stops `scx_layered`, logs `forced_eevdf_fallback`, and hands scheduling back to Linux's default EEVDF scheduler until configuration changes or shutdown.
 - **Current prototype scope**: `baseline` and unhinted `default` layers have identical settings (no fine-grained virtual-time discount for priorities 10–20). The runner checks the pinned hint map value on readback and does not yet run a live layer observer to detect a runnable task stuck in its previous layer.
 
 !!! warning "Do not override managed layer flags"
@@ -62,7 +65,9 @@ When `scheduler.scheduler_name` is `scx_lavd`, Gthulhu starts `scx_lavd` and let
 
 ## Configuring `mode: scx` in YAML
 
-For standalone hosts or declarative configuration, merge the `scheduler` and `api` settings into `config.yaml`:
+If you installed Gthulhu with Helm, select the scheduler in the Web GUI. The chart has no `scheduler_name` value.
+
+On a standalone host, merge these settings into `config.yaml`.
 
 ```yaml
 scheduler:
@@ -186,12 +191,12 @@ cat /sys/kernel/sched_ext/state
 cat /sys/kernel/sched_ext/root/ops
 ```
 
-Expect `enabled` and the attached scheduler ops name (for example, `layered` or `lavd`).
+The state should be `enabled`. The name in `root/ops` starts with `layered` or `lavd` for these two schedulers and can include a version suffix.
 
-Check the scheduler logs for policy hints and live `scx_stats`:
+Replace `<release-namespace>` with the namespace where you installed the Helm release. Check the scheduler container logs for hints and `scx_stats`.
 
 ```bash
-kubectl logs -n gthulhu-system -l app=gthulhu-scheduler --tail=100
+kubectl logs -n <release-namespace> -l app.kubernetes.io/component=scheduler -c gthulhu-scheduler --tail=100
 ```
 
 - For `scx_layered`, look for `layer=latency`, `hint=1`, `applied_slice_us`, neutral withdrawals (`hint=2`), and periodic `scx_stats` entries with per-layer metrics.
@@ -206,6 +211,11 @@ kubectl logs -n gthulhu-system -l app=gthulhu-scheduler --tail=100
 5. Roll the same configuration out with **Apply to All Nodes** after validation.
 
 ## Troubleshooting
+
+An **OK** badge confirms that the node accepted the configuration. To check what happened after that, inspect the node in the Manager response to `GET /api/v1/scheduler/runtime-config/status`.
+
+- If `forcedEEVDFFallback` is `true`, Linux has taken over. The daemon waits for a configuration change and does not retry automatically.
+- If the scheduler crashes or the kernel watchdog ejects it, Linux takes over while the daemon retries. Check `lastError` for the exit reason and retry delay. With the default settings, the delay starts at 2 seconds and doubles after repeated short runs up to 60 seconds. A minute of uninterrupted operation resets the delay and clears the restart error.
 
 | Symptom | What to Check |
 |---------|---------------|

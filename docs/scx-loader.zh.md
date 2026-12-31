@@ -1,8 +1,8 @@
 # 載入 sched_ext 排程器
 
-Gthulhu 可在執行時期載入上游 Linux `sched_ext` 排程器——可透過 Web GUI 的 **Scheduler Runtime Config** 面板，或在 YAML 中設定 `scheduler.mode: scx`——無需重新部署整個叢集。
+從 v1.2.0 起，您可以在 Web GUI 的 **Scheduler Runtime Config** 面板載入 Linux `sched_ext` 排程器，無須重新部署叢集。
 
-依據所選排程器的不同，Gthulhu 提供不同層級的整合能力：
+`scx_layered` 策略導引、`scx_lavd` 統計資料與 `scheduler.scx.*` 設定需要 Gthulhu **v2.1.0 以上版本**。
 
 - **`scx_layered`** — 將 Decision Maker 的排程策略轉換為 BPF task hints，實現粗粒度的搶佔式（preemptive）導引，並蒐集各 layer 的 `scx_stats`。
 - **`scx_lavd`** — 以純觀測模式（observe-only）執行，並持續蒐集即時 `scx_stats` 指標（如 `nr_sched`、`nr_preempt`、`power_mode` 與延遲關鍵性指標）。
@@ -34,19 +34,22 @@ Gthulhu 可在執行時期載入上游 Linux `sched_ext` 排程器——可透�
 
 ## 使用 `scx_layered` 進行策略導引
 
+!!! note "原型功能"
+    目前僅在虛擬機器上測量過策略導引的效果。實體主機的測試尚未完成，進度請見 [#223](https://github.com/Gthulhu/Gthulhu/issues/223)。
+
 當 `scheduler.mode` 設為 `scx` 且 `scheduler.scheduler_name` 為 `scx_layered` 時，Gthulhu 會自動產生三層靜態設定（`latency`、`baseline` 與 `default`）並管理固定的 BPF task hint map。來自 [Kubernetes 排程策略](gui.zh.md)與 [Node-level 排程策略](node-policies.zh.md)的 Decision Maker 策略會自動對應為 task hints：
 
 | Decision Maker 策略 | 目標 Layer | Hint 值 | 行為說明 |
 |---------------------|------------|---------|----------|
 | 優先權 `1`–`9` | `latency` | `1` | 可搶佔 layer，使用 `scheduler.slice_ns_default` |
-| 優先權 `10`–`20` | `baseline` | `2` | 不可搶佔 layer，設定與未標記的 `default` 相同（會記錄降級警告） |
-| 優先權 `0` 或策略移除 | `baseline` | `2` | 寫入中性 hint 將任務移出 `latency` layer |
+| 優先權 `10`–`20` | `baseline` | `2` | 不可搶佔 layer，設定與未標記的 `default` 相同 |
+| 優先權 `0` 或策略移除 | `baseline` | `2` | 只有原本有生效中 hint 的執行緒才會收到中性 hint。從未收到 hint 的執行緒會留在 `default`。 |
 
-使用前請留意以下行為細節：
+兩個優先權區間都會觸發降級警告，因為每個區間內的多個優先權等級都對應到同一個 layer。
 
 - **共用 time slice**：自動產生的三個 layer 共用 `scheduler.slice_ns_default`（最小 `1000` µs）。單一執行緒的 `execution_time` 設定會改由 layer slice 取代，且 runner 會在警告日誌中記錄請求值與實際套用值。
 - **身分綁定與新執行緒**：Hints 綁定至 `(TID, start_time)` 以避免 TID 重用造成誤套用。新建立的執行緒不會自動繼承 hints，可能需要等待下一次 Decision Maker 輪詢（預設 5 秒）、任務掃描與重新排隊後才會生效。
-- **中性撤回與安全降級**：在 `scx_layered` 中僅刪除 hint 並不會立刻將任務移出原 layer，因此 Gthulhu 會寫入並回讀驗證中性 hint `2`。若中性寫入持續失敗超過 10 秒，或回讀失敗且任務持續處於可執行狀態，Gthulhu 會停止 `scx_layered`、記錄 `forced_eevdf_fallback`，並將排程安全交回 Linux 預設的 EEVDF 排程器，直到設定變更或服務關閉。
+- **中性撤回與安全降級**：在 `scx_layered` 中僅刪除 hint 並不會將任務移出原 layer，因此 Gthulhu 會寫入並回讀驗證中性 hint `2`。若中性寫入持續失敗超過 10 秒，或回讀失敗且任務持續處於可執行狀態，Gthulhu 會停止 `scx_layered`、記錄 `forced_eevdf_fallback`，並將排程安全交回 Linux 預設的 EEVDF 排程器，直到設定變更或服務關閉。
 - **目前原型限制**：`baseline` 與未標記的 `default` layer 設定完全相同（優先權 10–20 不提供細粒度的 virtual-time discount）。回讀目前僅確認 BPF hint map 數值，尚未啟用即時 layer observer 來偵測卡在舊 layer 的可執行任務。
 
 !!! warning "請勿覆寫由 Gthulhu 管理的 layer 參數"
@@ -62,7 +65,9 @@ Gthulhu 可在執行時期載入上游 Linux `sched_ext` 排程器——可透�
 
 ## 透過 YAML 設定 `mode: scx`
 
-在獨立主機或宣告式部署環境中，可將以下 `scheduler` 與 `api` 區塊合併至 `config.yaml`：
+若使用 Helm 安裝 Gthulhu，請在 Web GUI 選擇排程器。Helm chart 未提供 `scheduler_name` 設定。
+
+在獨立主機上，請將下列設定合併至 `config.yaml`。
 
 ```yaml
 scheduler:
@@ -186,12 +191,12 @@ cat /sys/kernel/sched_ext/state
 cat /sys/kernel/sched_ext/root/ops
 ```
 
-預期會看到 `enabled` 以及對應的排程器名稱（例如 `layered` 或 `lavd`）。
+狀態應為 `enabled`。這兩種排程器在 `root/ops` 中的名稱分別以 `layered` 或 `lavd` 開頭，後面可能接著版本號。
 
-接著查看 scheduler 日誌以確認策略 hints 與即時 `scx_stats`：
+請將 `<release-namespace>` 換成安裝 Helm release 時使用的命名空間，並查看排程器容器日誌中的 hints 與 `scx_stats`。
 
 ```bash
-kubectl logs -n gthulhu-system -l app=gthulhu-scheduler --tail=100
+kubectl logs -n <release-namespace> -l app.kubernetes.io/component=scheduler -c gthulhu-scheduler --tail=100
 ```
 
 - 使用 `scx_layered` 時，可檢查日誌中的 `layer=latency`、`hint=1`、`applied_slice_us`、中性撤回（`hint=2`），以及包含各 layer 指標的定期 `scx_stats` 紀錄。
@@ -206,6 +211,11 @@ kubectl logs -n gthulhu-system -l app=gthulhu-scheduler --tail=100
 5. 驗證完成後，再使用 **Apply to All Nodes** 推廣到整個叢集。
 
 ## 疑難排解
+
+**OK** 表示節點已接受設定。若要查看套用後的執行狀態，請在 Manager 的 `GET /api/v1/scheduler/runtime-config/status` 回應中找到該節點。
+
+- 若 `forcedEEVDFFallback` 為 `true`，Linux 已接手排程。daemon 會等待設定變更，不會自動重試。
+- 若排程器崩潰或核心 watchdog 將其卸載，Linux 會在 daemon 重試期間接手排程。請查看 `lastError` 中的結束原因與重試間隔。預設間隔為 2 秒，若排程器連續在啟動後不久結束，間隔會逐次加倍，最長為 60 秒。連續正常執行一分鐘後，重試間隔會重設，重新啟動的錯誤訊息也會清除。
 
 | 症狀 | 檢查項目 |
 |------|----------|

@@ -231,7 +231,7 @@ api:
 Key points:
 
 - `monitor.enabled` controls the eBPF metrics collector;
-- `scheduler.mode` selects monitor-only / Gthulhu / upstream `scx` behavior (including `scx_layered` policy steering and `scx_lavd` observation — see [Loading sched_ext schedulers](scx-loader.md));
+- `scheduler.mode` selects monitor-only mode, Gthulhu, or an upstream `scx` scheduler. Gthulhu v2.1.0 adds [`scx_layered` policy steering and `scx_lavd` statistics](scx-loader.md).
 - `scheduler.kernel_mode` enables the experimental BPF-side priority path;
 - `api.enabled` controls communication with the Decision Maker.
 
