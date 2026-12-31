@@ -1,0 +1,1920 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Cloud-native runtime scheduling from Kubernetes allocation to Linux task execution">
+      
+      
+      
+        <link rel="canonical" href="https://gthulhu.org/zh/scx-loader/">
+      
+      
+        <link rel="prev" href="../node-policies/">
+      
+      
+        <link rel="next" href="../pod-metrics/">
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.5.3, mkdocs-material-9.5.17">
+    
+    
+      
+        <title>載入 sched_ext 排程器 - Gthulhu</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.bcfcd587.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function n(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],n("js",new Date),n("config","G-T0RWMB3KJM"),document.addEventListener("DOMContentLoaded",function(){document.forms.search&&document.forms.search.query.addEventListener("blur",function(){this.value&&n("event","search",{search_term:this.value})}),document$.subscribe(function(){var a=document.forms.feedback;if(void 0!==a)for(var e of a.querySelectorAll("[type=submit]"))e.addEventListener("click",function(e){e.preventDefault();var t=document.location.pathname,e=this.getAttribute("data-md-value");n("event","feedback",{page:t,data:e}),a.firstElementChild.disabled=!0;e=a.querySelector(".md-feedback__note [data-md-value='"+e+"']");e&&(e.hidden=!1)}),a.hidden=!1}),location$.subscribe(function(e){n("config","G-T0RWMB3KJM",{page_path:e.pathname})})});var e=document.createElement("script");e.async=!0,e.src="https://www.googletagmanager.com/gtag/js?id=G-T0RWMB3KJM",document.getElementById("__analytics").insertAdjacentElement("afterEnd",e)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#sched_ext" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+        <aside class="md-banner">
+          <div class="md-banner__inner md-grid md-typeset">
+            
+            
+  🚀 <a href="https://gthulhu.github.io/Gthulhu/" target="_blank" rel="noopener"><strong>Live Demo</strong></a>
+  &nbsp;—&nbsp; Username: <strong>admin</strong> &nbsp;/&nbsp; Password: <strong>admin</strong>
+
+          </div>
+          
+        </aside>
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="Gthulhu" class="md-header__button md-logo" aria-label="Gthulhu" data-md-component="logo">
+      
+  <img src="https://raw.githubusercontent.com/Gthulhu/Gthulhu/main/assets/logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3V6m0 5h18v2H3v-2m0 5h18v2H3v-2Z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Gthulhu
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              載入 sched_ext 排程器
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5c-.84 0-1.65.15-2.39.42L12 2M3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29L3.34 7m.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14L3.36 17M20.65 7l-1.77 3.79a7.023 7.023 0 0 0-2.38-4.15l4.15.36m-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29L20.64 17M12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44L12 22Z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3 3.19.09m3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95 2.06.05m-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31Z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var media,input,key,value,palette=__md_get("__palette");if(palette&&palette.color){"(prefers-color-scheme)"===palette.color.media&&(media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']"),palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent"));for([key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.52 17.52 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04M18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12m-2.62 7 1.62-4.33L19.12 17h-3.24Z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../scx-loader/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11h12Z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="分享" aria-label="分享" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7 0-.24-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91 1.61 0 2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08Z"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Gthulhu/Gthulhu" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.5.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2023 Fonticons, Inc.--><path d="M439.55 236.05 244 40.45a28.87 28.87 0 0 0-40.81 0l-40.66 40.63 51.52 51.52c27.06-9.14 52.68 16.77 43.39 43.68l49.66 49.66c34.23-11.8 61.18 31 35.47 56.69-26.49 26.49-70.21-2.87-56-37.34L240.22 199v121.85c25.3 12.54 22.26 41.85 9.08 55a34.34 34.34 0 0 1-48.55 0c-17.57-17.6-11.07-46.91 11.25-56v-123c-20.8-8.51-24.6-30.74-18.64-45L142.57 101 8.45 235.14a28.86 28.86 0 0 0 0 40.81l195.61 195.6a28.86 28.86 0 0 0 40.8 0l194.69-194.69a28.86 28.86 0 0 0 0-40.81z"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="标签" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+    
+  
+  首頁
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../installation/" class="md-tabs__link">
+          
+  
+  開始使用
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../how-it-works/" class="md-tabs__link">
+          
+  
+  架構
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../blog/" class="md-tabs__link">
+          
+  
+  文章
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="https://killercoda.com/gthulhu" class="md-tabs__link">
+        
+  
+    
+  
+  教學
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="https://gthulhu.github.io/Gthulhu/" class="md-tabs__link">
+        
+  
+    
+  
+  Demo 系統
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../mentioned/" class="md-tabs__link">
+        
+  
+    
+  
+  相關報導
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../contributing/" class="md-tabs__link">
+        
+  
+    
+  
+  貢獻指南
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="Gthulhu" class="md-nav__button md-logo" aria-label="Gthulhu" data-md-component="logo">
+      
+  <img src="https://raw.githubusercontent.com/Gthulhu/Gthulhu/main/assets/logo.png" alt="logo">
+
+    </a>
+    Gthulhu
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Gthulhu/Gthulhu" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.5.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2023 Fonticons, Inc.--><path d="M439.55 236.05 244 40.45a28.87 28.87 0 0 0-40.81 0l-40.66 40.63 51.52 51.52c27.06-9.14 52.68 16.77 43.39 43.68l49.66 49.66c34.23-11.8 61.18 31 35.47 56.69-26.49 26.49-70.21-2.87-56-37.34L240.22 199v121.85c25.3 12.54 22.26 41.85 9.08 55a34.34 34.34 0 0 1-48.55 0c-17.57-17.6-11.07-46.91 11.25-56v-123c-20.8-8.51-24.6-30.74-18.64-45L142.57 101 8.45 235.14a28.86 28.86 0 0 0 0 40.81l195.61 195.6a28.86 28.86 0 0 0 40.8 0l194.69-194.69a28.86 28.86 0 0 0 0-40.81z"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    首頁
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    開始使用
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            開始使用
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    安裝
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../k8s/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    K8s 部署
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gui/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    設定排程策略
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../node-policies/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Node-level 排程策略
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    載入 sched_ext 排程器
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    載入 sched_ext 排程器
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      選擇適合的排程器
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      先決條件
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scx_layered" class="md-nav__link">
+    <span class="md-ellipsis">
+      使用 scx_layered 進行策略導引
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scx_lavd" class="md-nav__link">
+    <span class="md-ellipsis">
+      使用 scx_lavd 進行純觀測模式
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#yaml-mode-scx" class="md-nav__link">
+    <span class="md-ellipsis">
+      透過 YAML 設定 mode: scx
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#web-gui" class="md-nav__link">
+    <span class="md-ellipsis">
+      透過 Web GUI 載入排程器
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="透過 Web GUI 載入排程器">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#runtime-config" class="md-nav__link">
+    <span class="md-ellipsis">
+      開啟 Runtime Config 面板
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      執行時期設定欄位
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="執行時期設定欄位">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#runtime-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Runtime Modes
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      套用排程器到所有節點
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      單節點狀態
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      驗證已載入的排程器
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      建議操作流程
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      疑難排解
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pod-metrics/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Pod 級排程指標
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../multi-node/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    多節點叢集
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    使用 gthulhu-cli 除錯
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://pkg.go.dev/github.com/Gthulhu/qumun/goland_core" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    API 參考
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    疑難排解
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    架構
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            架構
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-it-works/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    運作原理
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../claim2core/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Claim2Core
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    文章
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            文章
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../blog/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    全部文章
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../go-ebpf-tinybpf/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    告別 main.bpf.c：以 Go 撰寫 sched_ext Scheduler
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../userspace-scheduler-optimization/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Gthulhu Go User-Space Scheduler 最佳化實錄
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../vllm-cpu-pressure/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    When Does CPU Scheduling Help AI Inference?
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../istio/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Hardening Gthulhu Network Security with Istio Ambient Mode
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://free5gc.org/blog/20250726/index.en/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Improving Network Performance with Custom eBPF-based Schedulers
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://free5gc.org/blog/20251126/20251126/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Implementing GTP-driven Automatic Scheduling Optimization with eBPF-based Scheduler
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://killercoda.com/gthulhu" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    教學
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://gthulhu.github.io/Gthulhu/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Demo 系統
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mentioned/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    相關報導
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    貢獻指南
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      選擇適合的排程器
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      先決條件
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scx_layered" class="md-nav__link">
+    <span class="md-ellipsis">
+      使用 scx_layered 進行策略導引
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scx_lavd" class="md-nav__link">
+    <span class="md-ellipsis">
+      使用 scx_lavd 進行純觀測模式
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#yaml-mode-scx" class="md-nav__link">
+    <span class="md-ellipsis">
+      透過 YAML 設定 mode: scx
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#web-gui" class="md-nav__link">
+    <span class="md-ellipsis">
+      透過 Web GUI 載入排程器
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="透過 Web GUI 載入排程器">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#runtime-config" class="md-nav__link">
+    <span class="md-ellipsis">
+      開啟 Runtime Config 面板
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      執行時期設定欄位
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="執行時期設定欄位">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#runtime-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Runtime Modes
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      套用排程器到所有節點
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      單節點狀態
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      驗證已載入的排程器
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      建議操作流程
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      疑難排解
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+  
+  
+
+
+<h1 id="sched_ext">載入 sched_ext 排程器</h1>
+<p>從 v1.2.0 起，您可以在 Web GUI 的 <strong>Scheduler Runtime Config</strong> 面板載入 Linux <code>sched_ext</code> 排程器，無須重新部署叢集。</p>
+<p><code>scx_layered</code> 策略導引、<code>scx_lavd</code> 統計資料與 <code>scheduler.scx.*</code> 設定需要 Gthulhu <strong>v2.1.0 以上版本</strong>。</p>
+<ul>
+<li><strong><code>scx_layered</code></strong> — 將 Decision Maker 的排程策略轉換為 BPF task hints，實現粗粒度的搶佔式（preemptive）導引，並蒐集各 layer 的 <code>scx_stats</code>。</li>
+<li><strong><code>scx_lavd</code></strong> — 以純觀測模式（observe-only）執行，並持續蒐集即時 <code>scx_stats</code> 指標（如 <code>nr_sched</code>、<code>nr_preempt</code>、<code>power_mode</code> 與延遲關鍵性指標）。</li>
+<li><strong>其他允許清單中的 <code>scx_*</code> 排程器</strong>（例如 <code>scx_bpfland</code>、<code>scx_rustland</code>、<code>scx_rusty</code>、<code>scx_cake</code>、<code>scx_tickless</code>、<code>scx_timely</code>、<code>scx_wd40</code>）— 由 Gthulhu runtime loader 統一管理啟停，同時維持節點健康與監控回報。</li>
+</ul>
+<h2 id="_1">選擇適合的排程器</h2>
+<p>當您需要完整的正數優先權範圍或單一執行緒自訂 time slice 時，請使用 Gthulhu kernel mode；當兩段優先權分層即可滿足需求時，可使用 <code>scx_layered</code>；若想保留上游排程器自主決策並同步觀測其運作指標，請使用 <code>scx_lavd</code>。</p>
+<table>
+<thead>
+<tr>
+<th>排程器</th>
+<th>Decision Maker 策略處理方式</th>
+<th>驗證方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gthulhu</code>（<code>kernel_mode: true</code>）</td>
+<td>優先權 1–9 可搶佔；10–20 依序遞減 virtual-time discount；正數策略可為個別執行緒設定 time slice。</td>
+<td>Priority map 回讀驗證與審計日誌</td>
+</tr>
+<tr>
+<td><code>scx_layered</code></td>
+<td>優先權 1–9 對應可搶佔的 <code>latency</code> layer（<code>hint=1</code>）；10–20 對應 <code>baseline</code>（<code>hint=2</code>）；所有 layer 共用 <code>slice_ns_default</code>。</td>
+<td>Task hint 回讀驗證與各 layer <code>scx_stats</code></td>
+</tr>
+<tr>
+<td><code>scx_lavd</code></td>
+<td>純觀測模式：不套用單一執行緒策略。可透過 <code>scheduler.scx.extra_args</code> 傳入全域啟動參數。</td>
+<td><code>scx_stats</code> 指標（<code>nr_sched</code>、<code>nr_preempt</code>、<code>nr_queued_task</code>、<code>power_mode</code>）</td>
+</tr>
+<tr>
+<td>其他允許的 <code>scx_*</code> 排程器</td>
+<td>Runner 負責啟動與停止執行檔，不傳送執行緒 hints。</td>
+<td>檢查 <code>/sys/kernel/sched_ext/root/ops</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="_2">先決條件</h2>
+<table>
+<thead>
+<tr>
+<th>元件</th>
+<th>需求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux 核心</td>
+<td>6.12+ 且啟用 <code>CONFIG_SCHED_CLASS_EXT=y</code></td>
+</tr>
+<tr>
+<td>Gthulhu Manager</td>
+<td>正在執行，且 Web GUI 可以連線（透過 Web GUI 管理時）</td>
+</tr>
+<tr>
+<td>Gthulhu Scheduler</td>
+<td>已部署到每個目標節點，通常以 DaemonSet 執行</td>
+</tr>
+<tr>
+<td><code>sched_ext</code> 執行檔</td>
+<td>所選 <code>scx_*</code> 執行檔須位於 <code>scheduler.scx.bin_dir</code>（或與 Gthulhu 執行檔同目錄）</td>
+</tr>
+<tr>
+<td><code>scx_layered</code> 額外需求</td>
+<td>支援 <code>--task-hint-map</code> 與 <code>HintEquals</code> 的 <code>scx_layered</code> 執行檔、可寫入的 <code>bpffs</code> 掛載（<code>/sys/fs/bpf</code>）、唯讀 <code>/boot</code>、開啟執行緒 <code>pidfd</code> 的權限，以及 scheduler 與 Decision Maker 之間一致的主機 TID 視角</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Kubernetes DaemonSet 掛載設定</p>
+<p>Gthulhu Helm chart 已將主機的 <code>/sys/fs/bpf</code>（可寫入）與 <code>/boot</code>（唯讀）掛載至 <code>gthulhu-scheduler</code> 容器，以供 <code>scx_layered</code> 固定 task hint map 與讀取核心設定。</p>
+</div>
+<h2 id="scx_layered">使用 <code>scx_layered</code> 進行策略導引</h2>
+<div class="admonition note">
+<p class="admonition-title">原型功能</p>
+<p>目前僅在虛擬機器上測量過策略導引的效果。實體主機的測試尚未完成，進度請見 <a href="https://github.com/Gthulhu/Gthulhu/issues/223">#223</a>。</p>
+</div>
+<p>當 <code>scheduler.mode</code> 設為 <code>scx</code> 且 <code>scheduler.scheduler_name</code> 為 <code>scx_layered</code> 時，Gthulhu 會自動產生三層靜態設定（<code>latency</code>、<code>baseline</code> 與 <code>default</code>）並管理固定的 BPF task hint map。來自 <a href="../gui/">Kubernetes 排程策略</a>與 <a href="../node-policies/">Node-level 排程策略</a>的 Decision Maker 策略會自動對應為 task hints：</p>
+<table>
+<thead>
+<tr>
+<th>Decision Maker 策略</th>
+<th>目標 Layer</th>
+<th>Hint 值</th>
+<th>行為說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>優先權 <code>1</code>–<code>9</code></td>
+<td><code>latency</code></td>
+<td><code>1</code></td>
+<td>可搶佔 layer，使用 <code>scheduler.slice_ns_default</code></td>
+</tr>
+<tr>
+<td>優先權 <code>10</code>–<code>20</code></td>
+<td><code>baseline</code></td>
+<td><code>2</code></td>
+<td>不可搶佔 layer，設定與未標記的 <code>default</code> 相同</td>
+</tr>
+<tr>
+<td>優先權 <code>0</code> 或策略移除</td>
+<td><code>baseline</code></td>
+<td><code>2</code></td>
+<td>只有原本有生效中 hint 的執行緒才會收到中性 hint。從未收到 hint 的執行緒會留在 <code>default</code>。</td>
+</tr>
+</tbody>
+</table>
+<p>兩個優先權區間都會觸發降級警告，因為每個區間內的多個優先權等級都對應到同一個 layer。</p>
+<ul>
+<li><strong>共用 time slice</strong>：自動產生的三個 layer 共用 <code>scheduler.slice_ns_default</code>（最小 <code>1000</code> µs）。單一執行緒的 <code>execution_time</code> 設定會改由 layer slice 取代，且 runner 會在警告日誌中記錄請求值與實際套用值。</li>
+<li><strong>身分綁定與新執行緒</strong>：Hints 綁定至 <code>(TID, start_time)</code> 以避免 TID 重用造成誤套用。新建立的執行緒不會自動繼承 hints，可能需要等待下一次 Decision Maker 輪詢（預設 5 秒）、任務掃描與重新排隊後才會生效。</li>
+<li><strong>中性撤回與安全降級</strong>：在 <code>scx_layered</code> 中僅刪除 hint 並不會將任務移出原 layer，因此 Gthulhu 會寫入並回讀驗證中性 hint <code>2</code>。若中性寫入持續失敗超過 10 秒，或回讀失敗且任務持續處於可執行狀態，Gthulhu 會停止 <code>scx_layered</code>、記錄 <code>forced_eevdf_fallback</code>，並將排程安全交回 Linux 預設的 EEVDF 排程器，直到設定變更或服務關閉。</li>
+<li><strong>目前原型限制</strong>：<code>baseline</code> 與未標記的 <code>default</code> layer 設定完全相同（優先權 10–20 不提供細粒度的 virtual-time discount）。回讀目前僅確認 BPF hint map 數值，尚未啟用即時 layer observer 來偵測卡在舊 layer 的可執行任務。</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">請勿覆寫由 Gthulhu 管理的 layer 參數</p>
+<p>在 Gthulhu 下執行 <code>scx_layered</code> 時，請勿在 <code>scheduler.scx.extra_args</code> 中傳入 <code>--task-hint-map</code>、<code>--run-example</code> / <code>--example</code> / <code>-e</code>、<code>--monitor</code> 或自訂 layer 規格（<code>f:...</code>、<code>file:...</code>、JSON 規格）。這些參數由 Gthulhu 統一產生，以確保 layer ID 與 hint 值與 reconciler 一致。</p>
+</div>
+<h2 id="scx_lavd">使用 <code>scx_lavd</code> 進行純觀測模式</h2>
+<p>當 <code>scheduler.scheduler_name</code> 為 <code>scx_lavd</code> 時，Gthulhu 會啟動 <code>scx_lavd</code> 並由其自行執行延遲關鍵性排程決策：</p>
+<ul>
+<li><strong>不會</strong>套用單一執行緒的 Decision Maker 策略；若 <code>api.enabled</code> 為 <code>true</code>，runner 會記錄 <code>scx_lavd</code> 正以 observe-only 模式執行。</li>
+<li>可透過 <code>scheduler.scx.extra_args</code> 傳入全域啟動旗標（例如 <code>--performance</code> 或 <code>--autopower</code>）。</li>
+<li>Gthulhu 會獨立於 Decision Maker API 輪詢，持續讀取 <code>scx_stats</code> UNIX socket（預設 <code>/var/run/scx/root/stats</code>），並在日誌中記錄即時指標（<code>mseq</code>、<code>nr_queued_task</code>、<code>nr_active</code>、<code>nr_sched</code>、<code>nr_preempt</code>、<code>pc_lc</code>、<code>power_mode</code>）。</li>
+</ul>
+<h2 id="yaml-mode-scx">透過 YAML 設定 <code>mode: scx</code></h2>
+<p>若使用 Helm 安裝 Gthulhu，請在 Web GUI 選擇排程器。Helm chart 未提供 <code>scheduler_name</code> 設定。</p>
+<p>在獨立主機上，請將下列設定合併至 <code>config.yaml</code>。</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">scheduler</span><span class="p">:</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">scx</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">scheduler_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">scx_layered</span><span class="w">   </span><span class="c1"># 或 scx_lavd、scx_bpfland、scx_rustland 等</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nt">slice_ns_default</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">20000000</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="nt">scx</span><span class="p">:</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">    </span><span class="nt">bin_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/usr/local/bin</span><span class="w">     </span><span class="c1"># 選填；預設搜尋 gthulhu 執行檔所在目錄</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">    </span><span class="nt">hint_map_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/sys/fs/bpf/gthulhu/scx_layered</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">    </span><span class="nt">stats_socket</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/var/run/scx/root/stats</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">    </span><span class="c1"># extra_args: []            # 選填的全域參數（例如給 scx_lavd 使用）</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="nt">api</span><span class="p">:</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">  </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http://127.0.0.1:8080</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">  </span><span class="nt">interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">  </span><span class="nt">auth_enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">  </span><span class="nt">public_key_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/jwt_public_key.pem</span>
+</code></pre></div>
+<ul>
+<li>請在 <code>bpffs</code> 上為 <code>hint_map_dir</code> 保留專屬且由 root 擁有的目錄（支援 sticky、root 擁有的 <code>bpffs</code> 掛載）。Runner 啟動時會自動清理殘留的舊 pin。</li>
+<li>使用 <code>scx_layered</code> 時，請設定 <code>api.enabled: true</code> 與 <code>api.url</code>（啟用認證時一併設定 <code>api.public_key_path</code>）以拉取 Decision Maker 策略；未啟用 API 輪詢時，<code>scx_layered</code> 仍可掛載並回報 <code>scx_stats</code>，但不會套用策略 hints。</li>
+<li>使用 <code>scx_lavd</code> 時，將 <code>scheduler_name</code> 改為 <code>scx_lavd</code> 即可；即使 <code>api.enabled</code> 為 <code>false</code>，<code>scx_stats</code> 輪詢仍會正常運作。</li>
+</ul>
+<h2 id="web-gui">透過 Web GUI 載入排程器</h2>
+<p>若您使用 Kubernetes，請先轉發 manager service：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>kubectl<span class="w"> </span>port-forward<span class="w"> </span>svc/gthulhu-manager<span class="w"> </span><span class="m">8080</span>:8080
+</code></pre></div>
+<p>接著開啟 <code>http://localhost:8080</code> 並登入。</p>
+<h3 id="runtime-config">開啟 Runtime Config 面板</h3>
+<ol>
+<li>在側邊欄中開啟 <strong>Nodes &amp; Health</strong>。</li>
+<li>檢查頁面上方的摘要卡片：<ul>
+<li><strong>Total Nodes</strong>：Gthulhu 已知的節點總數。</li>
+<li><strong>Ready Nodes</strong>：目前回報 Ready 狀態的節點數。</li>
+<li><strong>API Health</strong>：manager API 健康檢查結果。</li>
+<li><strong>Uptime</strong>：近期健康檢查歷史。</li>
+</ul>
+</li>
+<li>在 <strong>Cluster Nodes</strong> 中，點擊 <strong>View Details</strong> 可檢視節點資訊，或點擊 <strong>Edit Config</strong> 調整該節點的排程器執行時期設定。</li>
+<li>使用 <strong>Scheduler Runtime Config</strong> 卡片將共用設定套用到所有節點，或檢視每個節點的套用狀態。</li>
+</ol>
+<p><strong>About scx schedulers</strong> 連結會開啟外部文件，說明不同 <code>sched_ext</code> 排程器的特性與適用情境。</p>
+<h3 id="_3">執行時期設定欄位</h3>
+<p><img alt="" src="../../assets/scx-loader.png" /></p>
+<p><strong>Scheduler Runtime Config</strong> 卡片提供以下設定：</p>
+<table>
+<thead>
+<tr>
+<th>欄位</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Scheduler Enabled</strong></td>
+<td>啟用目標節點上的 scheduler runtime。停用後將停止套用自訂排程行為。</td>
+</tr>
+<tr>
+<td><strong>Monitoring Enabled</strong></td>
+<td>保持執行時期指標與節點狀態回報。</td>
+</tr>
+<tr>
+<td><strong>Kernel Mode</strong></td>
+<td>當所選排程器支援時，允許使用 kernel-side <code>sched_ext</code> 執行路徑。</td>
+</tr>
+<tr>
+<td><strong>Max-Time Watchdog</strong></td>
+<td>啟用 watchdog，避免排程器停滯或執行時間過長影響系統。</td>
+</tr>
+<tr>
+<td><strong>Early Processing</strong></td>
+<td>當所選排程器支援時，提前處理排程事件。</td>
+</tr>
+<tr>
+<td><strong>Built-in Idle</strong></td>
+<td>使用排程器內建的 idle 處理路徑。</td>
+</tr>
+<tr>
+<td><strong>Mode</strong></td>
+<td>選擇執行時期模式。若要載入上游 <code>sched_ext</code> 排程器，請使用 <code>scx</code>。</td>
+</tr>
+<tr>
+<td><strong>Scheduler</strong></td>
+<td>當 <strong>Mode</strong> 設為 <code>scx</code> 時顯示。可選擇 <code>scx_layered</code>、<code>scx_lavd</code>、<code>scx_bpfland</code>、<code>scx_rustland</code>、<code>scx_rusty</code>、<code>scx_cake</code>、<code>scx_tickless</code>、<code>scx_timely</code> 與 <code>scx_wd40</code> 等上游排程器。</td>
+</tr>
+<tr>
+<td><strong>Default Slice (ns)</strong></td>
+<td>預設 CPU time slice，單位為奈秒（在 <code>scx_layered</code> 中同時作為共用 layer <code>slice_us</code>）。</td>
+</tr>
+<tr>
+<td><strong>Min Slice (ns)</strong></td>
+<td>最小 CPU time slice，單位為奈秒。</td>
+</tr>
+</tbody>
+</table>
+<h4 id="runtime-modes">Runtime Modes</h4>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>none</code></td>
+<td>停用自訂排程器載入，讓節點維持 Linux 預設排程器行為。</td>
+</tr>
+<tr>
+<td><code>gthulhu</code></td>
+<td>使用 Gthulhu 以 policy 驅動的排程路徑。</td>
+</tr>
+<tr>
+<td><code>simple</code></td>
+<td>使用簡化排程模式，適合輕量測試或 fallback 情境。</td>
+</tr>
+<tr>
+<td><code>scx</code></td>
+<td>透過 runtime loader 載入上游 <code>sched_ext</code> 排程器（例如 <code>scx_layered</code>、<code>scx_lavd</code>、<code>scx_rustland</code>）。</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_4">套用排程器到所有節點</h3>
+<p>若要將相同的執行時期設定套用到整個叢集：</p>
+<ol>
+<li>開啟 <strong>Nodes &amp; Health</strong>。</li>
+<li>在 <strong>Scheduler Runtime Config</strong> 中啟用需要的開關。</li>
+<li>將 <strong>Mode</strong> 設為 <code>scx</code>，並選擇目標 <strong>Scheduler</strong>（例如 <code>scx_layered</code> 或 <code>scx_lavd</code>）。</li>
+<li>設定 slice 數值，例如：<ul>
+<li><strong>Default Slice (ns)</strong>：<code>20000000</code></li>
+<li><strong>Min Slice (ns)</strong>：<code>1000000</code></li>
+</ul>
+</li>
+<li>點擊 <strong>Apply to All Nodes</strong>。</li>
+<li>等待 <strong>Node Config Status</strong> 列表重新整理。</li>
+</ol>
+<p>當設定成功套用後，每個節點應顯示 <strong>OK</strong> badge，並顯示目標 mode/scheduler 組合，例如 <code>scx / scx_layered</code> 或 <code>scx / scx_lavd</code>。</p>
+<div class="admonition warning">
+<p class="admonition-title">叢集層級變更</p>
+<p>將 runtime configuration 套用到所有節點會改變整個叢集的排程行為。建議先在非生產節點測試所選排程器。</p>
+</div>
+<h3 id="_5">單節點狀態</h3>
+<p><strong>Node Config Status</strong> 區塊可展開每個節點，查看目前已套用的執行時期設定。</p>
+<table>
+<thead>
+<tr>
+<th>欄位</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Mode</strong></td>
+<td>節點目前回報的 runtime mode。</td>
+</tr>
+<tr>
+<td><strong>Scheduler</strong></td>
+<td>已載入的排程器名稱，例如 <code>scx_layered</code>、<code>scx_lavd</code> 或 <code>scx_rustland</code>。</td>
+</tr>
+<tr>
+<td><strong>Scheduler Enabled</strong></td>
+<td>該節點是否啟用 scheduler runtime control。</td>
+</tr>
+<tr>
+<td><strong>Monitoring Enabled</strong></td>
+<td>該節點是否回報監控資料。</td>
+</tr>
+<tr>
+<td><strong>Default Slice (ns)</strong></td>
+<td>已套用的預設 CPU time slice。</td>
+</tr>
+<tr>
+<td><strong>Min Slice (ns)</strong></td>
+<td>已套用的最小 CPU time slice。</td>
+</tr>
+<tr>
+<td><strong>Kernel Mode</strong></td>
+<td>是否啟用 kernel mode。</td>
+</tr>
+<tr>
+<td><strong>Max-Time Watchdog</strong></td>
+<td>是否啟用 watchdog。</td>
+</tr>
+<tr>
+<td><strong>Early Processing</strong></td>
+<td>是否啟用 early processing。</td>
+</tr>
+<tr>
+<td><strong>Built-in Idle</strong></td>
+<td>是否啟用 built-in idle handling。</td>
+</tr>
+<tr>
+<td><strong>Applied</strong></td>
+<td>節點接受設定的時間。</td>
+</tr>
+<tr>
+<td><strong>Desired</strong></td>
+<td>manager 要求的目標 mode 與 scheduler。</td>
+</tr>
+</tbody>
+</table>
+<p>您可以使用 <strong>View Full Node Details</strong> 檢視節點層級健康資訊，或使用 <strong>Edit this Node's Config</strong> 覆寫單一節點的設定。</p>
+<h2 id="_6">驗證已載入的排程器</h2>
+<p>在目標節點上確認 <code>sched_ext</code> 已掛載並執行預期的排程器：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>cat<span class="w"> </span>/sys/kernel/sched_ext/state
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>cat<span class="w"> </span>/sys/kernel/sched_ext/root/ops
+</code></pre></div>
+<p>狀態應為 <code>enabled</code>。這兩種排程器在 <code>root/ops</code> 中的名稱分別以 <code>layered</code> 或 <code>lavd</code> 開頭，後面可能接著版本號。</p>
+<p>請將 <code>&lt;release-namespace&gt;</code> 換成安裝 Helm release 時使用的命名空間，並查看排程器容器日誌中的 hints 與 <code>scx_stats</code>。</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </span>&lt;release-namespace&gt;<span class="w"> </span>-l<span class="w"> </span>app.kubernetes.io/component<span class="o">=</span>scheduler<span class="w"> </span>-c<span class="w"> </span>gthulhu-scheduler<span class="w"> </span>--tail<span class="o">=</span><span class="m">100</span>
+</code></pre></div>
+<ul>
+<li>使用 <code>scx_layered</code> 時，可檢查日誌中的 <code>layer=latency</code>、<code>hint=1</code>、<code>applied_slice_us</code>、中性撤回（<code>hint=2</code>），以及包含各 layer 指標的定期 <code>scx_stats</code> 紀錄。</li>
+<li>使用 <code>scx_lavd</code> 時，可檢查 observe-only 啟動訊息（若 <code>api.enabled</code> 為 <code>true</code>）以及定期回報 <code>nr_sched</code>、<code>nr_preempt</code>、<code>nr_queued_task</code>、<code>pc_lc</code> 與 <code>power_mode</code> 的 <code>scx_stats</code> 紀錄。</li>
+</ul>
+<h2 id="_7">建議操作流程</h2>
+<ol>
+<li>先啟用 <strong>Monitoring Enabled</strong>，並確認每個節點都回報 <strong>Ready</strong>。</li>
+<li>先將 <code>scx</code> 模式套用到單一測試節點（例如先以 <code>scx_lavd</code> 觀測，或以測試策略驗證 <code>scx_layered</code>）。</li>
+<li>確認 <strong>Node Config Status</strong> 顯示 <strong>OK</strong> 與預期的排程器名稱，並驗證 <code>/sys/kernel/sched_ext/root/ops</code> 與 <code>scx_stats</code> 日誌。</li>
+<li>搭配 <strong>Pod Metrics</strong> 與節點健康指標觀察 workload 行為。</li>
+<li>驗證完成後，再使用 <strong>Apply to All Nodes</strong> 推廣到整個叢集。</li>
+</ol>
+<h2 id="_8">疑難排解</h2>
+<p><strong>OK</strong> 表示節點已接受設定。若要查看套用後的執行狀態，請在 Manager 的 <code>GET /api/v1/scheduler/runtime-config/status</code> 回應中找到該節點。</p>
+<ul>
+<li>若 <code>forcedEEVDFFallback</code> 為 <code>true</code>，Linux 已接手排程。daemon 會等待設定變更，不會自動重試。</li>
+<li>若排程器崩潰或核心 watchdog 將其卸載，Linux 會在 daemon 重試期間接手排程。請查看 <code>lastError</code> 中的結束原因與重試間隔。預設間隔為 2 秒，若排程器連續在啟動後不久結束，間隔會逐次加倍，最長為 60 秒。連續正常執行一分鐘後，重試間隔會重設，重新啟動的錯誤訊息也會清除。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>症狀</th>
+<th>檢查項目</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>節點未顯示 <strong>OK</strong></td>
+<td>確認 scheduler pod 正在該節點執行，且可連線到 manager API。</td>
+</tr>
+<tr>
+<td><code>scx</code> 模式套用失敗</td>
+<td>確認核心支援 <code>sched_ext</code>，且所選 <code>scx_*</code> 執行檔存在於 <code>bin_dir</code>（或 Gthulhu 執行檔旁）並具執行權限。</td>
+</tr>
+<tr>
+<td><code>scx_layered</code> 無法啟動或固定 hints</td>
+<td>確認 <code>scx_layered</code> 支援 <code>--task-hint-map</code> 與 <code>HintEquals</code>、<code>/sys/fs/bpf</code> 已以可寫入掛載且 <code>hint_map_dir</code> 為 root 擁有的專屬目錄、<code>/boot</code> 可讀取，且 <code>extra_args</code> 未傳入衝突的 layer 或 <code>--task-hint-map</code> 參數。</td>
+</tr>
+<tr>
+<td>排程器已掛載但無 <code>scx_stats</code> 日誌</td>
+<td>確認 <code>scheduler.scx.stats_socket</code> 與實際 <code>scx_stats</code> UNIX socket 路徑相符（預設 <code>/var/run/scx/root/stats</code>）。缺少 stats socket 只會影響觀測，不會導致排程器卸載。</td>
+</tr>
+<tr>
+<td>日誌出現 <code>forced_eevdf_fallback</code></td>
+<td><code>scx_layered</code> 在逾時內無法驗證中性 hint 撤回，已主動卸載並交回 Linux EEVDF 排程器。請檢查先前的 hint 寫入／回讀錯誤，修正後再更新設定或重啟排程器。</td>
+</tr>
+<tr>
+<td>節點停止回報狀態</td>
+<td>檢查網路連線、manager logs 與 scheduler logs 中的狀態更新錯誤。</td>
+</tr>
+<tr>
+<td>workload 行為異常</td>
+<td>先切回 <code>gthulhu</code>、<code>simple</code> 或 <code>none</code>，檢查 Pod Metrics 後再嘗試其他排程器。</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+  
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12Z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "search.highlight", "search.share", "content.code.copy", "content.code.annotate"], "search": "../../assets/javascripts/workers/search.b8dbb3d2.min.js", "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.1e8ae164.min.js"></script>
+      
+        <script src="../../javascripts/trial-intent.js"></script>
+      
+    
+  </body>
+</html>
