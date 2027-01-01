@@ -7,6 +7,9 @@
 !!! warning "Draft: not ready to publish"
     The bare-metal tables below hold placeholders (`{{...}}`), to be filled from runs on real hardware. The only numbers here come from an emulated machine and are labeled as such.
 
+!!! warning "The emulated numbers are superseded"
+    Code review found defects in the Gthulhu builds measured here, and the fixed code [was measured again](https://github.com/Gthulhu/Gthulhu/blob/main/docs/blog/kits/fourth-round.md). The tables below still show the earlier runs. What changed, for p99 against EEVDF with weights: RocksDB without a policy is now better (−49% / −35%, was inconclusive). With a policy it is now worse than `SCHED_FIFO`. The two extra rules for threads of equal weight show no p99 gain. *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, 3 / 4 vCPUs, guest kernel 7.0.0-56-generic).*
+
 A game server computes the next state of a match 64 times a second. If a tick is late, every player notices. In the same process, other threads save, compress and log, and nobody waits for those.
 
 Kubernetes sees one container. Its CPU weight covers all threads alike, so it cannot say that four milliseconds matter now and the rest can wait. This post asks whether naming the threads that matter, with [Gthulhu](https://github.com/Gthulhu/Gthulhu), helps, and whether it helps more than what Linux already offers for single threads.

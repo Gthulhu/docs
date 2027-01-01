@@ -7,6 +7,9 @@
 !!! warning "Draft: not ready to publish"
     The bare-metal table below holds placeholders (`{{...}}`), to be filled from runs on real hardware. The only numbers here come from an emulated machine and are labeled as such.
 
+!!! warning "The emulated numbers after the port are superseded"
+    Code review found defects in the builds of Gthulhu/qumun#33, #34 and #35, and the fixed code [was measured again](https://github.com/Gthulhu/Gthulhu/blob/main/docs/blog/kits/fourth-round.md). The tables below still show the earlier runs. There is still no win over EEVDF. For #33, the ratio of p99.9 to EEVDF over 15 repetitions is now 1.08 / 0.89, so with 3 vCPUs it is no longer on par. For #34 with a policy, p99 is now +21% / +12%: worse with 3 vCPUs, a tie with 4. *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements (QEMU 8.2.2, 3 / 4 vCPUs, guest kernel 7.0.0-56-generic).*
+
 Most clusters have CPU to spare and cannot use it. Fill a node with batch work and the service that shares it still has enough CPU on average, but its slowest requests get slower. So the spare capacity stays idle.
 
 Researchers describe the same trade-off. The HarvestContainers paper (NSDI '26) argues that cgroup controls divide CPU by *time*, while latency-sensitive containers need *whole cores* at peak; its prototype shares up to 75% of unused cores while keeping tail latency within 4% of running alone [[1]](#references). Meta reports 28% lower p99 latency in its ads retrieval stage after moving from kernel 6.4 with CFS to 6.9 with a custom sched_ext scheduler [[2]](#references). That is Meta's scheduler and workload, not ours, but it shows that CPU scheduling policy can matter in production.
